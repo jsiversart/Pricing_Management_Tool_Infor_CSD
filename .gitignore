@@ -1,0 +1,18 @@
+# Python junk
+__pycache__/
+*.pyc
+
+# Databases (DO NOT COMMIT)
+*.db
+*.sqlite
+*.sqlite3
+
+# Secrets / credentials
+.env
+*.key
+*.secret
+
+# OS / editor noise
+.vscode/
+.DS_Store
+Thumbs.db
