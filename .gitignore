@@ -8,9 +8,11 @@ __pycache__/
 *.sqlite3
 
 # Secrets / credentials
+config.py
 .env
 *.key
 *.secret
+
 
 # OS / editor noise
 .vscode/
