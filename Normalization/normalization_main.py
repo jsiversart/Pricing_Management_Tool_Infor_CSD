@@ -11,13 +11,9 @@ Usage:
 def normalization_main():
     from pathlib import Path
     import sys
-
-    # Add src to path if needed
-    sys.path.insert(0, str(Path(__file__).parent))
-
-    from config import Config
+    from config import Normalization
     from mapping_interpreter import PricingFileProcessor
-    #from price_file_email_reports import run_queries_and_email
+    from Notifications.send_emails import run_queries_and_email
 
 
     """Main normalization function"""
@@ -26,7 +22,7 @@ def normalization_main():
     print("="*60)
     
     # Initialize processor
-    processor = PricingFileProcessor(Config)
+    processor = PricingFileProcessor(Normalization)
     
     # Run the complete ingestion workflow
     result = processor.process_all_files()

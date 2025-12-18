@@ -12,6 +12,7 @@ config.py
 .env
 *.key
 *.secret
+email_variables.py
 
 
 # OS / editor noise

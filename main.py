@@ -19,6 +19,13 @@ def main():
     else:
         print("csdpdata already up to date")
 
+    #normalization
+    #email reports
+    #catalog adds
+    #pricing calculations
+    #pricing alerts
+    
+
 
 
 

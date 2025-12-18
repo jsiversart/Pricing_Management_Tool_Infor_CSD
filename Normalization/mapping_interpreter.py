@@ -9,11 +9,11 @@ import os
 from datetime import datetime
 import sqlite3
 
-from file_reader import FileReaderFactory
-from mapping_loader import MappingRuleLoader
-from column_extractor import ColumnExtractor
-from data_normalizer import DataNormalizer
-from exclusion_filter import ExclusionFilter
+from Normalization.file_reader import FileReaderFactory
+from Normalization.mapping_loader import MappingRuleLoader
+from Normalization.column_extractor import ColumnExtractor
+from Normalization.data_normalizer import DataNormalizer
+from Normalization.exclusion_filter import ExclusionFilter
 from database_handler import DatabaseHandler
 
 
