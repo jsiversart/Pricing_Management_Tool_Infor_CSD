@@ -21,6 +21,7 @@ class ColumnExtractor:
         ('Core Column', 'core', False),
         ('GE Net Column', 'ge_net', False),
         ('Vendor # Column', 'vendor_override', False),
+        ('Description Column', 'description', False),
     ]
     
     def __init__(self, config):

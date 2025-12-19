@@ -39,6 +39,7 @@ class DataNormalizer:
         
         # Extract series
         part_numbers = extracted_data['part_numbers']
+        description = extracted_data['description']
         costs = extracted_data['costs']
         list_prices = extracted_data.get('list_prices', pd.Series([''] * len(part_numbers)))
         prev_prices = extracted_data.get('prev_prices', pd.Series([''] * len(part_numbers)))
@@ -49,7 +50,7 @@ class DataNormalizer:
         vendor_override = extracted_data.get('vendor_override', pd.Series([''] * len(part_numbers)))
         
         # Normalize WP Wise values
-        wp_wise = self._normalize_wp_wise(wp_wise)
+        wp_wise = self._normalize_wp_wise(wp_wise, vendor_num)
         
         # Build records
         records = []
@@ -72,6 +73,7 @@ class DataNormalizer:
                 "Vendor": row_vendor,
                 "Prod_lines": product_lines,
                 "Prod": str(part).strip(),
+                "Description": str(description.iloc[i]).strip() if pd.notna(description.iloc[i]) else '',
                 "New_Repl": cost,
                 "New_List": list_prices.iloc[i] if pd.notna(list_prices.iloc[i]) else '',
                 "Previous_Repl": prev_prices.iloc[i] if pd.notna(prev_prices.iloc[i]) else '',
@@ -108,16 +110,21 @@ class DataNormalizer:
         
         return str(value).strip().upper()
     
-    def _normalize_wp_wise(self, wp_wise_series):
+    def _normalize_wp_wise(self, wp_wise_series, vendor_num):
         """
         Normalize WP Wise values.
 
-        Rules:
-            - NaN → 'Y'
-            - ''  → 'Y'
-            - 'M' → 'N'
-            - Anything else → 'Y'
+        Business rule:
+            - If file vendor != '825' → always 'NA'
+            - If vendor == '825':
+                - NaN / '' → 'Y'
+                - 'M'      → 'N'
+                - else     → 'Y'
         """
+        # Hard rule: only vendor 825 participates
+        if str(vendor_num) != "825":
+            return pd.Series(['NA'] * len(wp_wise_series), index=wp_wise_series.index)
+
         def normalize(val):
             if pd.isna(val):
                 return 'Y'
