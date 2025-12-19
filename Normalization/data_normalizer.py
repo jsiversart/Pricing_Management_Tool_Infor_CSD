@@ -110,32 +110,23 @@ class DataNormalizer:
     
     def _normalize_wp_wise(self, wp_wise_series):
         """
-        Normalize WP Wise values according to config rules.
-        
-        Rules (from config):
-            - 'M' → 'N' (Non-Wise)
-            - '' → 'Y' (Wise)
-            - None → 'Y' (Wise)
-            - Anything else → 'Y' (Wise)
-        
-        Args:
-            wp_wise_series: Series of WP Wise values
-        
-        Returns:
-            Series: Normalized WP Wise values
+        Normalize WP Wise values.
+
+        Rules:
+            - NaN → 'Y'
+            - ''  → 'Y'
+            - 'M' → 'N'
+            - Anything else → 'Y'
         """
-        def normalize_value(val):
+        def normalize(val):
             if pd.isna(val):
-                return self.config.DEFAULT_WP_WISE
-            
-            # Clean the value
+                return 'Y'
+
             v = str(val).strip().upper().replace('\xa0', '')
-            
-            # Apply mapping rules
-            if v in self.config.WP_WISE_MAPPING:
-                return self.config.WP_WISE_MAPPING[v]
-            
-            # Default to Wise
-            return self.config.DEFAULT_WP_WISE
-        
-        return wp_wise_series.apply(normalize_value)
+            if v == '':
+                return 'Y'
+            if v == 'M':
+                return 'N'
+            return 'Y'
+
+        return wp_wise_series.apply(normalize)

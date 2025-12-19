@@ -1,12 +1,12 @@
 import sqlite3
 import pandas as pd
 from pathlib import Path
-from notifier import send_email
+from Notifications.notifier import send_email
 from config import PATHS
 from tempfile import NamedTemporaryFile
 
 # === CONFIGURATION ===
-DB_PATH = PATHS["purchdata"]
+DB_PATH = PATHS["internaldb"]
 EMAIL_SUBJECT = "Price File Mass Maint and Cores"
 RECIPIENTS = ["julian.sivers@dlpartsco.com"]
 

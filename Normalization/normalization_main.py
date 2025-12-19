@@ -7,22 +7,33 @@ Usage:
     python main.py
 """
 
+### TESTING ONLY - REMOVE BEFORE DEPLOYMENT
+
+if __name__ == "__main__" and __package__ is None:
+    import sys
+    from pathlib import Path
+
+    PROJECT_ROOT = Path(__file__).resolve().parents[1]
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+
+### TESTING BLOCK END
 
 def normalization_main():
     from pathlib import Path
     import sys
-    from config import Normalization
+    from config import config
     from mapping_interpreter import PricingFileProcessor
     from Notifications.send_emails import run_queries_and_email
 
 
     """Main normalization function"""
     print("="*60)
-    print("PRICING FILE INGESTION - STARTING")
+    print("PRICING FILE NORMALIZATION - STARTING")
     print("="*60)
     
     # Initialize processor
-    processor = PricingFileProcessor(Normalization)
+    processor = PricingFileProcessor(config)
     
     # Run the complete ingestion workflow
     result = processor.process_all_files()
@@ -45,3 +56,4 @@ def normalization_main():
     print("\n✅ PROCESS COMPLETED")
     return 0
 
+normalization_main()

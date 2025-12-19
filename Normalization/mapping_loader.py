@@ -45,7 +45,16 @@ class MappingRuleLoader:
                 df[col] = df[col].fillna('').astype(str).str.strip()
         
         # Validate at least one vendor exists
-        if df.empty or df['Vendor #'].str.strip().eq('').all():
+        df['Vendor #'] = (
+                df['Vendor #']
+                .fillna('')
+                .astype(str)
+                .str.strip()
+                .str.replace(r'\.0$', '', regex=True)
+            )
+
+            # Validate at least one vendor exists
+        if df.empty or df['Vendor #'].eq('').all():
             raise ValueError("No vendors found in mapping file")
         
         return df
