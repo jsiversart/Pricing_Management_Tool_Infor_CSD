@@ -17,6 +17,8 @@ def refresh_csdpdata(
     Rebuilds the csdpdata table from the remote DB
     and tags each row with a load timestamp.
     """
+    last_ts = None
+
     def get_last_load_ts(sqlite_db_path):
         try:
             conn = sqlite3.connect(sqlite_db_path)
@@ -123,5 +125,6 @@ def refresh_csdpdata(
     conn_sqlite.close()
 
     print("Query executed and csdpdata table updated in SQLite.")
+    return True  # refresh occurred
 
 
