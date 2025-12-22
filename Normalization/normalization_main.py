@@ -7,17 +7,17 @@ Usage:
     python main.py
 """
 
-### TESTING ONLY - REMOVE BEFORE DEPLOYMENT
+# ### TESTING ONLY - REMOVE BEFORE DEPLOYMENT
 
-if __name__ == "__main__" and __package__ is None:
-    import sys
-    from pathlib import Path
+# if __name__ == "__main__" and __package__ is None:
+#     import sys
+#     from pathlib import Path
 
-    PROJECT_ROOT = Path(__file__).resolve().parents[1]
-    sys.path.insert(0, str(PROJECT_ROOT))
+#     PROJECT_ROOT = Path(__file__).resolve().parents[1]
+#     sys.path.insert(0, str(PROJECT_ROOT))
 
 
-### TESTING BLOCK END
+# ### TESTING BLOCK END
 
 def normalization_main():
     from pathlib import Path
@@ -56,4 +56,4 @@ def normalization_main():
     print("\n✅ PROCESS COMPLETED")
     return 0
 
-normalization_main()
+# normalization_main()
