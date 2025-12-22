@@ -43,6 +43,16 @@ class FileReaderFactory:
         if file_path.suffix in ['.xls', '.xlsx']:
             return self._read_excel(file_path)
         
+        elif file_path.suffix == '.prn':
+            # PRN files must be described by mapping
+            if alt_delim == 'fixed width' and widths:
+                return self._read_fixed_width(file_path, widths)
+            elif alt_delim:
+                return self._read_delimited(file_path, alt_delim)
+            else:
+                print("⚠️  PRN file requires delimiter or widths in mapping")
+                return None
+
         elif alt_delim == 'fixed width' and widths:
             return self._read_fixed_width(file_path, widths)
         
