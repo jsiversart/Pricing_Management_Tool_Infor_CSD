@@ -58,6 +58,13 @@ def send_email(
     to_addrs = to_addrs or DEFAULT_TO
     cc = cc or []
     bcc = bcc or []
+    
+    if isinstance(to_addrs, str):
+        to_addrs = [to_addrs]
+    if isinstance(cc, str):
+        cc = [cc]
+    if isinstance(bcc, str):
+        bcc = [bcc]
 
     # --- Build email ---
     msg = MIMEMultipart()

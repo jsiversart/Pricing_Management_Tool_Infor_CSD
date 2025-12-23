@@ -2,11 +2,14 @@ def catalog_adds():
     from Calculations.catalog_adds_icsp import icsp_adds
     from Calculations.catalog_adds_icsw import icsw_adds
     from config import PATHS
+    from Notifications.notifier import send_email
+    from Notifications.email_variables import DEFAULT_TO
     from Data_Handling.sql_queries import CATALOG_QUERY
     import sqlite3
     import pandas as pd
     from datetime import datetime
     from pathlib import Path
+    
 
     print("running product additions process")
     print("checking for new products to add to CSD")
@@ -38,3 +41,10 @@ def catalog_adds():
 
     print("checking for new products to add to ICSW")
     icsw_adds()
+
+    print("Preparing to send email notification")
+
+    send_email(
+    "Price File Product Additions",
+    "ICSP and ICSW product additions have been processed, please load the new files into the respective systems.",
+    DEFAULT_TO)

@@ -36,14 +36,15 @@ def main():
     load_pricing_map()
 
     #normalization
-
     normalization_main()
 
     #nla processing - add later- csdpdata already has a sup_status column - condsider integration of WCNLAS
     #move files? - add later
     #email reports
-    
+
+    #catalog adds
     catalog_adds()
+    
     #pricing calculations
     #pricing alerts
     
