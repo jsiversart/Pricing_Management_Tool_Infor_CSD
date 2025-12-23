@@ -23,7 +23,7 @@ def normalization_main():
     from pathlib import Path
     import sys
     from config import config
-    from mapping_interpreter import PricingFileProcessor
+    from Normalization.mapping_interpreter import PricingFileProcessor
     from Notifications.send_emails import run_queries_and_email
 
 
