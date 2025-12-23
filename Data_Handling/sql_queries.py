@@ -29,6 +29,10 @@ CSDPDATA_SQL = """
                         ic.user2 AS TR_returnable,
                         ic.brandcode,
                         ic.altprodgrp as Web_Cat,
+                        Case when ic.descrip_2 like '%NO LONGER AVAILABLE%' THEN 'NLA'
+                        	when ic.descrip_2 like '%REPLD BY' THEN 'SUPERSEDED'
+                        	ELSE NULL
+                        	END AS sup_status,
                         CASE when ic.prodtype in ('r','R') THEN 'Y'
                             ELSE 'N'
                             END AS Core_Flag,
@@ -123,3 +127,70 @@ CSDPDATA_SQL = """
                     RowNum = 1
                 ORDER BY
                     RankedRows.prod"""
+
+CATALOG_QUERY = """
+    select 
+    prod AS PRODUCT,
+    Description AS DESCRIPTION,
+    '' AS LENGTH,
+    '' AS WIDTH,
+    '' AS HEIGHT,
+    '' AS WEIGHT,
+    Vendor AS "VENDOR NO",
+    '' AS "BRAND CODE",
+    '' AS "PRODUCT CAT",
+    '' AS "WEBSITE CAT",
+    WP_Wise AS "WP WISE",
+    TR_Returnable AS "TR RETURNABLE",
+    New_Repl AS REPLCOST,
+    '' AS BASEPRICE,
+    New_List AS LISTPRICE, 
+    CASE WHEN
+        cast(trim(Core_Value) as REAL) > 0 THEN 'Y' else ''
+        END AS "CORE FLAG (Y)"
+    FROM vendorpricing v
+    WHERE 
+        File_Vendor <> '999'
+        AND cast(New_Repl as REAL) <> 0
+        AND (Vendor in ('360','797','825')
+            OR (Vendor = '775'
+                    AND (
+                            prod LIKE 'BAY%'
+                        OR prod LIKE 'BLW%'
+                        OR prod LIKE 'BNR%'
+                        OR prod LIKE 'BRD%'
+                        OR prod LIKE 'BRK%'
+                        OR prod LIKE 'CHM%'
+                        OR prod LIKE 'CNT%'
+                        OR prod LIKE 'COL%'
+                        OR prod LIKE 'COM%'
+                        OR prod LIKE 'CPL%'
+                        OR prod LIKE 'CPT%'
+                        OR prod LIKE 'CTR%'
+                        OR prod LIKE 'DHY%'
+                        OR prod LIKE 'EXC%'
+                        OR prod LIKE 'FAN%'
+                        OR prod LIKE 'FUS%'
+                        OR prod LIKE 'IGN%'
+                        OR prod LIKE 'KIT%'
+                        OR prod LIKE 'MOD%'
+                        OR prod LIKE 'MOT%'
+                        OR prod LIKE 'PNL%'
+                        OR prod LIKE 'RLY%'
+                        OR prod LIKE 'SEN%'
+                        OR prod LIKE 'SFC%'
+                        OR prod LIKE 'SFM%'
+                        OR prod LIKE 'SWT%'
+                        OR prod LIKE 'THT%'
+                        OR prod LIKE 'VAL%'
+                        OR prod LIKE 'WHL%'
+                        OR prod LIKE 'WIR%'
+                        )))
+            AND prod not in (select lookup_prod from csdpdata)
+            AND prod not in (select prod from csdpdata)
+            AND prod not like '%VP'
+            AND prod not like '%PK'
+            AND (
+                "VENDOR NO" <> '360'
+                OR prod NOT LIKE '%B'
+            )"""
