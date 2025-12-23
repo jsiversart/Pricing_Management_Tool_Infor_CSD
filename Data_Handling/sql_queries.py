@@ -142,7 +142,7 @@ CATALOG_QUERY = """
     '' AS "WEBSITE CAT",
     WP_Wise AS "WP WISE",
     TR_Returnable AS "TR RETURNABLE",
-    New_Repl AS REPLCOST,
+    New_Repl AS "REPL COST",
     '' AS BASEPRICE,
     New_List AS LISTPRICE, 
     CASE WHEN
