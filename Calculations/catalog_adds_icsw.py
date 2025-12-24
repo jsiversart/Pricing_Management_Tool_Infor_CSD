@@ -314,6 +314,7 @@ def icsw_adds():
         from rawicswdata r
         cross join whseinfo w
         left join PRICING p on p.prod = r.PRODUCT
+        WHERE warehouse in (25, 50, 13)
             ORDER BY
             CASE warehouse
                 WHEN 25 THEN 1
