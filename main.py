@@ -42,6 +42,7 @@ def main():
     #move files? - add later
 
     #catalog adds
+    
     catalog_adds()
 
     #pricing calculations
