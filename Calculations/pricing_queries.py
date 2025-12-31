@@ -9,9 +9,9 @@ joined AS (
         c.arpvendno, c.prod, c.vendprod, c.prodline, c.unitbuy, c.original_cost, c.avgcost, c.qtyonhand,
         v.New_List, v.New_Repl, v.Prod_lines, v.Dat_effect, 
         v.Update_Pricing_On_Decrease, v.source_file, v.File_Vendor,
-        CASE WHEN v.prod = c.lookup_prod THEN 1 ELSE 2 END AS lookup_priority
+        CASE WHEN v.prod = c.lookup_prod THEN 1 WHEN New_Repl is not null THEN 2 else 99 END AS lookup_priority
     FROM filtered_vendor v 
-    inner JOIN csdp_prep c
+    JOIN csdp_prep c
         ON v.Vendor = c.arpvendno 
         AND (v.prod = c.lookup_prod OR v.prod = c.prod)
 ),
@@ -117,7 +117,7 @@ classified AS (
         END AS reason
     FROM pricing_calc p
     LEFT JOIN part_rules r ON r."Internal Prod" = p.prod
-    WHERE p.rn = 1
+    WHERE p.rn = 1 AND p.lookup_priority < 99
 )
 SELECT 
     prod,
