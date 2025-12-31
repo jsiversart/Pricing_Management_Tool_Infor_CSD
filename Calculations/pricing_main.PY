@@ -30,8 +30,6 @@ def run_pricing_calculation():
     load_prodline_excl(conn, PricingCalculation.MAPPING_FILE, "PRODUCT LINE EXCEPTIONS")
     reindex_all(conn)
 
-
-
     run_query_to_table(conn, INITIAL_PRICING_SQL, "initial_pricing", index_cols=[["prod", "arpvendno"]])
 
     final_df = run_query_to_df(conn, FINAL_PRICING_SQL)
@@ -39,13 +37,6 @@ def run_pricing_calculation():
     # Optionally add a timestamp column for this batch
     final_df['Run_TS'] = datetime.now().strftime("%m/%d/%Y %H:%M:%S")
 
-    # Export to one Excel file (single sheet)
-    # date_str = datetime.now().strftime("%y%m%d_%H%M%S")
-    # filename = f"Pricing_Exceptions_{date_str}.xlsx"
-    # export_path = os.path.join(PricingCalculation.OUTPUT_DIR, filename)
-    # combined_df.to_excel(export_path, index=False, sheet_name="Pricing Exceptions")
-    # print(f"✅ Combined export written to {export_path}")
-    # l@@K above
 
     # Unique 12-char filename
     date_str = datetime.now().strftime("%y%m")  # YYMM

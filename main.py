@@ -48,7 +48,6 @@ def main():
 
     #pricing calculations
     
-    print("🚀 Starting pricing calculation...")
     run_pricing_calculation()
 
     #pricing alerts / other reports
