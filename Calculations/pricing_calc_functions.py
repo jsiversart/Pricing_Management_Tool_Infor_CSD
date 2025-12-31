@@ -99,6 +99,59 @@ def run_query_to_df(conn, sql, write_excel=False, filename=None):
         print(f"✅ {filename} written ({len(df)} rows)")
     return df
 
+def run_query_to_table(
+    conn,
+    sql,
+    table_name,
+    index_cols=None,
+    write_excel=False,
+    filename=None,
+    drop_existing=True,
+):
+    cur = conn.cursor()
+
+    if drop_existing:
+        cur.execute(f"DROP TABLE IF EXISTS {table_name}")
+
+    # Materialize query
+    cur.execute(f"""
+    CREATE TABLE {table_name} AS
+    {sql}
+    """)
+
+    # Create indexes from column names
+    if index_cols:
+        for cols in index_cols:
+            if isinstance(cols, (list, tuple)):
+                col_list = ", ".join(cols)
+                idx_suffix = "_".join(cols)
+            else:
+                col_list = cols
+                idx_suffix = cols
+
+            idx_name = f"idx_{table_name}_{idx_suffix}"
+
+            cur.execute(f"""
+            CREATE INDEX IF NOT EXISTS {idx_name}
+            ON {table_name} ({col_list})
+            """)
+
+    conn.commit()
+
+    rowcount = cur.execute(
+        f"SELECT COUNT(*) FROM {table_name}"
+    ).fetchone()[0]
+
+    print(f"✅ {table_name} created ({rowcount:,} rows)")
+
+    if write_excel and filename and rowcount > 0:
+        df = pd.read_sql_query(f"SELECT * FROM {table_name}", conn)
+        path = os.path.join(PricingCalculation.OUTPUT_DIR, filename)
+        df.to_excel(path, index=False)
+        print(f"📤 {filename} written")
+
+    return rowcount
+
 def normalize_prod(df):
     if 'prod' in df.columns:
         df['prod'] = df['prod'].astype(str).str.strip()

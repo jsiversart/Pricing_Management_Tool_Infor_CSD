@@ -7,6 +7,7 @@ import string
 from openpyxl import load_workbook
 from config import PricingCalculation
 from pricing_calc_functions import *
+from pricing_queries import INITIAL_PRICING_SQL
 
 
 # ==================================================
@@ -674,6 +675,8 @@ def main():
 
      # 2) Run SQL queries + export
     results = {}
+
+    run_query_to_table(conn, INITIAL_PRICING_SQL, "initial_pricing", index_cols=[["prod", "arpvendno"]])
 
     no_match_df = run_query_to_df(conn, NO_MATCH_999_MISC_SQL)  # get as DataFrame
     no_change_df = run_query_to_df(conn, NO_CHANGE_SQL)
