@@ -297,3 +297,121 @@ SELECT
     END AS effective_dt
 FROM classified
 ORDER BY classification, prod;"""
+
+#below is placeholder
+FINAL_PRICING_SQL = """SELECT * FROM initial_pricing
+WHERE reason in ('Standard update', 'vendlisthandling(take_min)', 'vendlisthandling(list_or_base1.1)')"""
+
+
+AVGCOST_CLOSE_TO_REPL_SQL = """
+-- This SQL IDS PARTS WHERE REPLCOST = AVGCOST AND PRICING IS ON HOLD FOR THIS, REPRICES IN FINAL EXPORT
+WITH filtered_vendor AS (
+    SELECT *
+    FROM vendorpricing
+    WHERE New_Repl IS NOT NULL
+),
+csdp_prep AS (
+    SELECT *,
+           CAST(replcost AS NUMERIC) AS original_cost
+    FROM csdpdata
+),
+-- ------------------------------------------------------------
+-- 1. Match each CSDP part to the correct vendorpricing row
+--    using same logic as main pricing script
+-- ------------------------------------------------------------
+joined AS (
+    SELECT 
+        c.prod,
+        c.arpvendno,
+        c.replcost,
+        c.avgcost,
+        c.lookup_prod,
+        c.prodline,
+        c.unitbuy,
+        v.New_Repl,
+        v.New_List,
+        v.Prod_lines,
+        v.Update_Pricing_On_Decrease,
+        v.File_Vendor,
+        CASE WHEN v.prod = c.lookup_prod THEN 1 ELSE 2 END AS lookup_priority
+    FROM csdp_prep c
+    LEFT JOIN filtered_vendor v
+      ON v.Vendor = c.arpvendno
+     AND (v.prod = c.lookup_prod OR v.prod = c.prod)
+),
+-- ------------------------------------------------------------
+-- 2. Apply product-line filtering (same as UPDATES/NO_CHANGE)
+-- ------------------------------------------------------------
+validated AS (
+    SELECT 
+        j.*,
+        CASE 
+            WHEN j.Prod_lines IS NULL OR j.Prod_lines = '' THEN 1
+            WHEN ',' || j.Prod_lines || ',' LIKE '%,' || j.prodline || ',%' THEN 1
+            ELSE 0
+        END AS valid_vendor_match
+    FROM joined j
+),
+-- ------------------------------------------------------------
+-- 3. Compute new_cost using same logic as main script
+-- ------------------------------------------------------------
+parts AS (
+    SELECT 
+        j.prod,
+        j.arpvendno,
+        j.replcost,
+        j.avgcost,
+        j.prodline,
+        j.New_Repl,
+        j.unitbuy,
+        CASE
+            WHEN j.valid_vendor_match = 0 THEN replcost   -- force fallback
+            WHEN j.New_Repl IS NULL THEN replcost
+            WHEN unitbuy IS NOT NULL
+                 AND TRIM(unitbuy) <> ''
+                 AND ABS((New_Repl / unitbuy) - replcost) < ABS(New_Repl - replcost)
+            THEN ROUND(New_Repl / unitbuy, 2)
+            ELSE ROUND(New_Repl, 2)
+        END AS new_cost
+    FROM validated j
+    INNER JOIN part_rules r ON r."Internal Prod" = j.prod
+    WHERE UPPER(r.Avg_cost_hold) = 'Y'
+      AND ABS(j.replcost - j.avgcost) <= (0.025 * j.avgcost)
+      AND (j.New_Repl is null or j.New_Repl = j.replcost
+))
+-- ------------------------------------------------------------
+-- 4. Final price computation (your existing logic)
+-- ------------------------------------------------------------
+SELECT
+    prod,
+    '' AS whse,
+    strftime('%m/%d', CURRENT_DATE) || '/' || substr(strftime('%Y', CURRENT_DATE), 3, 2) AS effective_dt,
+    'N' AS base_type,
+    CASE
+        WHEN replcost < 1.5 THEN ROUND(replcost*p."B-0.01-1.49",2)
+        WHEN replcost < 5 THEN ROUND(replcost*p."B-1.5-4.99",2)
+        WHEN replcost < 50 THEN ROUND(replcost*p."B-5-49.99",2)
+        WHEN replcost < 75 THEN ROUND(replcost*p."B-50-74.99",2)
+        WHEN replcost < 100 THEN ROUND(replcost*p."B-75-99.99",2)
+        WHEN replcost < 500 THEN ROUND(replcost*p."B-100-499.99",2)
+        WHEN replcost < 1000 THEN ROUND(replcost*p."B-500-999.99",2)
+        ELSE ROUND(replcost*p."B-1000-999999",2)
+    END AS baseprice,
+    'N' AS list_type,
+    CASE
+        WHEN replcost < 5 THEN ROUND(replcost*p."L-0.01-4.99",2)
+        WHEN replcost < 50 THEN ROUND(replcost*p."L-5-49.99.1",2)
+        WHEN replcost < 75 THEN ROUND(replcost*p."L-50-74.99.1",2)
+        ELSE ROUND(replcost*p."L-75-99999",2)
+    END AS listprice,
+    '' AS repl_type,
+    '' AS replcost,
+    '' AS stand_type,
+    '' AS stand_price,
+    'U' AS method,
+    5 AS target
+FROM parts
+LEFT JOIN pricing_map p
+    ON p.Vendor = parts.arpvendno
+;
+"""
