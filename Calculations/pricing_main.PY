@@ -9,7 +9,7 @@ def run_pricing_calculation():
     from openpyxl import load_workbook
     from config import PricingCalculation
     from Calculations.pricing_calc_functions import (load_pricing_multipliers, load_part_rules, load_prodline_excl, reindex_all, run_query_to_table, run_query_to_df)
-    from Calculations.pricing_queries import INITIAL_PRICING_SQL, FINAL_PRICING_SQL, AVGCOST_CLOSE_TO_REPL_SQL
+    from Calculations.pricing_queries import INITIAL_PRICING_SQL, FINAL_PRICING_SQL, AVGCOST_CLOSE_TO_REPL_SQL, EXCEPTION_REPORTING_SQL
 
 
     # ==================================================
@@ -194,24 +194,14 @@ def run_pricing_calculation():
     print(f"✅ Main export written to {export_path}")
 
 
-    # # REWRRITE TO PUSH EXCEPTION REPORTS HERE!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-    # # ==================================================
-    # # Exceptions export (with failsafe added)
-    # # ==================================================
+    # REWRRITE TO PUSH EXCEPTION REPORTS HERE!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+    # ==================================================
+    # Exceptions export (with failsafe added)
+    # ==================================================
 
-    # # Load all exception sources
-    # no_match_df = run_query_to_df(conn, NO_MATCH_999_MISC_SQL)
-    # no_change_df = run_query_to_df(conn, NO_CHANGE_SQL)
-    # special_pricing_df = run_query_to_df(conn, SPECIAL_PRICING_APPLIES_SQL)
-    # failsafe_df = run_query_to_df(conn, FAILSAFE_SQL)
+    # Load exception query
+    exception_df = run_query_to_df(conn, EXCEPTION_REPORTING_SQL)
 
-    # # Combine exceptions
-    # combined_df = pd.concat([no_match_df, no_change_df, special_pricing_df], ignore_index=True)
-
-    # # Normalize
-    # combined_df = normalize_prod(combined_df)
-    # final_df    = normalize_prod(final_df)
-    # failsafe_df = normalize_prod(failsafe_df) if failsafe_df is not None else None
 
     # # Anti-join on 'prod' only
     # if not final_df.empty and not combined_df.empty:
@@ -223,48 +213,12 @@ def run_pricing_calculation():
     #     )
     #     combined_df = combined_df[combined_df['_merge'] == 'left_only'].drop(columns=['_merge'])
 
-    # # ==========================================================
-    # # EXPORT 1: PRICING UPDATES
-    # #
-    # # Feed: updates_df (cleaned + deduped)
-    # # Destination: Excel Pricing_Updates sheet
-    # #
-    # # If a part is in this file, its price WILL CHANGE.
-    # # Downstream systems consume this as authoritative.
-    # # ==========================================================
-    # if failsafe_df is not None and not final_df.empty:
-    #     failsafe_df = failsafe_df.merge(
-    #         final_df[['prod']].drop_duplicates(),
-    #         on='prod',
-    #         how='left',
-    #         indicator=True
-    #     )
-    #     failsafe_df = failsafe_df[failsafe_df['_merge'] == 'left_only'].drop(columns=['_merge'])
 
-    # # Combine exceptions
-    # combined_exceptions = pd.concat([combined_df, failsafe_df], ignore_index=True) if failsafe_df is not None else combined_df
-    # # exceptions end
+    exceptions_filename = f"Pricing_Exceptions_{date_str}{rand_str}.xlsx"
+    exceptions_path = os.path.join(PricingCalculation.OUTPUT_DIR, exceptions_filename)
+    exception_df.to_excel(exceptions_path, index=False, sheet_name="Pricing Exceptions")
+    print(f"✅ Combined exceptions export written: {exceptions_path}")
 
-    # # ==========================================================
-    # # EXPORT 2: PRICING EXCEPTIONS
-    # #
-    # # Export Source:
-    # #   combined_df
-    # #       MINUS any prod/vendor combos that appear in updates_df
-    # #
-    # # Logic Summary:
-    # #   • If UPDATE applies → row belongs ONLY in Pricing_Updates
-    # #   • Otherwise → row belongs in Pricing_Exceptions
-    # #
-    # # Exceptions file is diagnostic—explains WHY there is no update.
-    # # ==========================================================
-    # exceptions_filename = f"Pricing_Exceptions_{date_str}{rand_str}.xlsx"
-    # exceptions_path = os.path.join(PricingCalculation.OUTPUT_DIR, exceptions_filename)
-    # combined_exceptions.to_excel(exceptions_path, index=False, sheet_name="Pricing Exceptions")
-    # print(f"✅ Combined exceptions export written: {exceptions_path}")
-
-
-    # conn.close()
 
 
     # # Remove duplicate prod values
