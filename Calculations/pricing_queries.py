@@ -453,6 +453,8 @@ DEFERRED_REPRICE_ALERT AS (SELECT prod, vendprod, prodline, arpvendno, avgcost, 
 	),
 PREEXISTING_PRICE_RISK_ALERT AS (select prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, replcost AS original_cost, replcost AS New_Repl, NULL AS source_file, 'PREEXISTING_PRICE_RISK_ALERT' AS alert 
 	from csdpdata where
+	CAST(arpvendno as int) < 999
+	AND
 	prod not in (select prod from initial_pricing where classification in ('UPDATE','SPECIAL_PRICING'))
 	AND
 		(CAST(qtyonhand AS REAL) > 0
