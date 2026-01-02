@@ -4,7 +4,7 @@ from config import PATHS
 def create_vendorpricing_indexes():
     print("\n⚡ Creating / refreshing SQLite indexes...")
 
-    with sqlite3.connect(PATHS["purchdata"]) as conn:
+    with sqlite3.connect(PATHS["internaldb"]) as conn:
         conn.executescript("""
             CREATE INDEX IF NOT EXISTS idx_vendorpricing_vendor_prod
             ON vendorpricing(Vendor, prod)
