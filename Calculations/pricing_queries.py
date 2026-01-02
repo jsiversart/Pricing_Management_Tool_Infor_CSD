@@ -1,305 +1,327 @@
-INITIAL_PRICING_SQL = """-- Create indexes first (run these once before the query)
-CREATE INDEX IF NOT EXISTS idx_vendorpricing_vendor_prod ON vendorpricing(Vendor, prod) WHERE New_Repl IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_csdpdata_vendor_prod ON csdpdata(arpvendno, prod);
-CREATE INDEX IF NOT EXISTS idx_csdpdata_vendor_lookup ON csdpdata(arpvendno, lookup_prod);
-CREATE INDEX IF NOT EXISTS idx_part_rules_prod ON part_rules("Internal Prod");
-CREATE INDEX IF NOT EXISTS idx_pricing_map_vendor ON pricing_map(Vendor);
--- Run this to update statistics after creating indexes
-ANALYZE;
--- Main optimized query
-WITH filtered_vendor AS (
-    SELECT 
-        Vendor, prod, New_List, New_Repl, Prod_lines, Dat_effect,
-        Update_Pricing_On_Decrease, source_file, File_Vendor
-    FROM vendorpricing 
-    WHERE New_Repl IS NOT NULL
-),
-csdp_prep AS (
-    SELECT 
-        arpvendno, prod, vendprod, prodline, unitbuy, avgcost, qtyonhand,
-        lookup_prod,
-        CAST(replcost AS NUMERIC) AS original_cost,
-        CASE 
-            WHEN unitbuy IS NOT NULL AND TRIM(unitbuy) <> ''
-            THEN CAST(unitbuy AS NUMERIC)
-            ELSE NULL
-        END AS unitbuy_num
-    FROM csdpdata
-),
--- Combine all matches in one pass
-all_matches AS (
-    -- Priority 1: lookup_prod
-    SELECT
-        c.arpvendno, c.prod, c.vendprod, c.prodline,
-        c.unitbuy, c.unitbuy_num, c.original_cost, c.avgcost, c.qtyonhand,
-        v.New_List, v.New_Repl, v.Prod_lines, v.Dat_effect,
-        v.Update_Pricing_On_Decrease, v.source_file, v.File_Vendor,
-        1 AS lookup_priority
-    FROM filtered_vendor v
-    JOIN csdp_prep c ON v.Vendor = c.arpvendno AND v.prod = c.lookup_prod
-    UNION ALL
-    -- Priority 2: prod (only if not already matched on lookup_prod)
-    SELECT
-        c.arpvendno, c.prod, c.vendprod, c.prodline,
-        c.unitbuy, c.unitbuy_num, c.original_cost, c.avgcost, c.qtyonhand,
-        v.New_List, v.New_Repl, v.Prod_lines, v.Dat_effect,
-        v.Update_Pricing_On_Decrease, v.source_file, v.File_Vendor,
-        2 AS lookup_priority
-    FROM filtered_vendor v
-    JOIN csdp_prep c ON v.Vendor = c.arpvendno AND v.prod = c.prod
-    WHERE NOT EXISTS (
-        SELECT 1 FROM csdp_prep c2 
-        WHERE c2.arpvendno = c.arpvendno 
-          AND c2.lookup_prod = c.prod
-    )
-    UNION ALL
-    -- Priority 3: unmatched 999 vendor items
-    SELECT
-        NULL, v.prod, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
-        v.New_List, v.New_Repl, v.Prod_lines, v.Dat_effect,
-        v.Update_Pricing_On_Decrease, v.source_file, v.File_Vendor,
-        3 AS lookup_priority
-    FROM filtered_vendor v
-    WHERE v.File_Vendor = '999'
-      AND NOT EXISTS (
-          SELECT 1 FROM csdp_prep c 
-          WHERE c.arpvendno = v.Vendor AND (c.prod = v.prod OR c.lookup_prod = v.prod)
-      )
-),
--- Pre-calculate division check and costs
-with_calcs AS (
-    SELECT 
-        *,
-        CASE
-            WHEN unitbuy_num IS NOT NULL 
-                 AND unitbuy_num > 1
-                 AND ABS((New_Repl / unitbuy_num) - original_cost) < ABS(New_Repl - original_cost)
-            THEN 1 
-            ELSE 0
-        END AS should_divide,
-        CASE
-            WHEN unitbuy_num IS NOT NULL 
-                 AND unitbuy_num > 1
-                 AND ABS((New_Repl / unitbuy_num) - original_cost) < ABS(New_Repl - original_cost)
-            THEN ROUND(New_List / unitbuy_num, 2)
-            ELSE ROUND(New_List, 2)
-        END AS new_vend_list_per_unit,
-        CASE
-            WHEN unitbuy_num IS NOT NULL 
-                 AND unitbuy_num > 1
-                 AND ABS((New_Repl / unitbuy_num) - original_cost) < ABS(New_Repl - original_cost)
-            THEN ROUND(New_Repl / unitbuy_num, 2)
-            ELSE ROUND(New_Repl, 2)
-        END AS new_cost
-    FROM all_matches
-),
--- Join all reference tables once and calculate standard prices
-pricing_prep AS (
-    SELECT 
-        w.*,
-        -- Standard base price
-        CASE
-            WHEN w.new_cost < 1.5 THEN ROUND(w.new_cost * p."B-0.01-1.49", 2)
-            WHEN w.new_cost < 5 THEN ROUND(w.new_cost * p."B-1.5-4.99", 2)
-            WHEN w.new_cost < 50 THEN ROUND(w.new_cost * p."B-5-49.99", 2)
-            WHEN w.new_cost < 75 THEN ROUND(w.new_cost * p."B-50-74.99", 2)
-            WHEN w.new_cost < 100 THEN ROUND(w.new_cost * p."B-75-99.99", 2)
-            WHEN w.new_cost < 500 THEN ROUND(w.new_cost * p."B-100-499.99", 2)
-            WHEN w.new_cost < 1000 THEN ROUND(w.new_cost * p."B-500-999.99", 2)
-            ELSE ROUND(w.new_cost * p."B-1000-999999", 2)
-        END AS std_baseprice,
-        -- Standard list price
-        CASE
-            WHEN w.new_cost < 5 THEN ROUND(w.new_cost * p."L-0.01-4.99", 2)
-            WHEN w.new_cost < 50 THEN ROUND(w.new_cost * p."L-5-49.99.1", 2)
-            WHEN w.new_cost < 75 THEN ROUND(w.new_cost * p."L-50-74.99.1", 2)
-            ELSE ROUND(w.new_cost * p."L-75-99999", 2)
-        END AS std_listprice,
-        p."Vendor List Handling" AS vendlisthandling,
-        r.Exclude AS part_rule_exclude,
-        r.Alt_base_mult,
-        r.Alt_list_mult,
-        r.Min_List,
-        r.Update_repl_only,
-        CASE WHEN pe.prodline_to_excl_999 IS NOT NULL THEN 1 ELSE 0 END AS is_excluded,
-        ROW_NUMBER() OVER (PARTITION BY w.prod, w.arpvendno ORDER BY w.lookup_priority) AS rn
-    FROM with_calcs w
-    LEFT JOIN pricing_map p ON p.Vendor = w.arpvendno
-    LEFT JOIN part_rules r ON r."Internal Prod" = w.prod
-    LEFT JOIN prodline_excl pe ON pe.prodline_to_excl_999 = w.prodline
-),
--- Calculate final list price with all rules
-listprice_calc AS (
-    SELECT
-        *,
-        -- Calculate raw listprice
-        CASE
-            WHEN Alt_list_mult IS NOT NULL
-                THEN ROUND(Alt_list_mult * new_cost, 2)
-            WHEN prodline LIKE '%CORE'
-                THEN std_listprice
-            WHEN prodline = 'WPVP'
-                THEN COALESCE(NULLIF(new_vend_list_per_unit, 0), std_listprice)
-            WHEN vendlisthandling IS NULL
-                THEN std_listprice
-            WHEN vendlisthandling = 'list_or_base1.1'
-                THEN
-                    CASE
-                        WHEN new_vend_list_per_unit IS NULL OR new_vend_list_per_unit = ''
-                            THEN std_listprice
-                        WHEN new_vend_list_per_unit < COALESCE(
-                            CASE WHEN Alt_base_mult IS NOT NULL 
-                                 THEN ROUND(new_cost * Alt_base_mult, 2)
-                                 ELSE std_baseprice
-                            END, 0)
-                            THEN ROUND(
-                                COALESCE(
-                                    CASE WHEN Alt_base_mult IS NOT NULL 
-                                         THEN ROUND(new_cost * Alt_base_mult, 2)
-                                         ELSE std_baseprice
-                                    END, 0) * 1.1, 2)
-                        ELSE new_vend_list_per_unit
-                    END
-            WHEN vendlisthandling = 'take_min'
-                THEN
-                    CASE
-                        WHEN new_vend_list_per_unit < std_listprice
-                            THEN new_vend_list_per_unit
-                        ELSE std_listprice
-                    END
-            ELSE std_listprice
-        END AS raw_listprice
-    FROM pricing_prep
-),
--- Apply minimum list price
-listprice_min AS (
-    SELECT *,
-        CASE
-            WHEN Min_List IS NOT NULL AND raw_listprice < Min_List
-                THEN Min_List
-            ELSE raw_listprice
-        END AS min_applied_listprice
-    FROM listprice_calc
-),
--- Apply final list price floor (base * 1.1)
-listprice_final AS (
-    SELECT *,
-        CASE
-            WHEN min_applied_listprice <
-                 ROUND(
-                     COALESCE(
-                         CASE WHEN Alt_base_mult IS NOT NULL 
-                              THEN ROUND(new_cost * Alt_base_mult, 2)
-                              ELSE std_baseprice
-                         END, 0) * 1.1, 2)
-                THEN ROUND(
-                     COALESCE(
-                         CASE WHEN Alt_base_mult IS NOT NULL 
-                              THEN ROUND(new_cost * Alt_base_mult, 2)
-                              ELSE std_baseprice
-                         END, 0) * 1.1, 2)
-            ELSE min_applied_listprice
-        END AS final_listprice
-    FROM listprice_min
-),
--- Classify records
-classified AS (
-    SELECT 
-        p.*,
-        CASE
-            WHEN p.New_Repl IS NULL THEN 'NO_MATCH'
-            WHEN upper(COALESCE(p.part_rule_exclude, '')) = 'Y' THEN 'PART_RULE_EXCLUDE'
-            WHEN ABS(p.new_cost - p.original_cost) <= 0.02 THEN 'NO_CHANGE'
-            WHEN is_excluded = 1 AND p.File_Vendor = '999' THEN 'EXCL_PRODLINE_999'
-            WHEN p.Prod_lines IS NOT NULL 
-                 AND p.Prod_lines <> '' 
-                 AND instr(',' || p.Prod_lines || ',', ',' || p.prodline || ',') = 0
-                 THEN 'EXCL_PROD_LINES'
-            WHEN (p.Alt_base_mult IS NOT NULL
-                  OR p.Alt_list_mult IS NOT NULL
-                  OR p.Min_List IS NOT NULL
-                  OR p.vendlisthandling IS NOT NULL)
-                 THEN 'SPECIAL_PRICING'
-            ELSE 'UPDATE'
-        END AS classification,
-        CASE
-            WHEN p.New_Repl IS NULL THEN 'No match'
-            WHEN upper(p.part_rule_exclude) = 'Y' THEN 'Excluded by part_rules'
-            WHEN ABS(p.new_cost - p.original_cost) <= 0.02 THEN 'No price change (within 2¢)'
-            WHEN is_excluded = 1 AND p.File_Vendor = '999' THEN 'Excluded by Prod_lines- misc specific'
-            WHEN p.Prod_lines IS NOT NULL 
-                 AND p.Prod_lines <> '' 
-                 AND instr(',' || p.Prod_lines || ',', ',' || p.prodline || ',') = 0
-                 THEN 'Excluded by Prod_lines'
-            WHEN p.Alt_base_mult IS NOT NULL 
-                 OR p.Alt_list_mult IS NOT NULL 
-                 OR p.Min_List IS NOT NULL 
-                 OR upper(COALESCE(p.Update_repl_only, '')) = 'Y'
-                 OR p.vendlisthandling IS NOT NULL
-                 THEN TRIM(
-                     (CASE WHEN p.Alt_base_mult IS NOT NULL OR p.Alt_list_mult IS NOT NULL 
-                           OR p.Min_List IS NOT NULL OR upper(p.Update_repl_only) = 'Y'
-                      THEN 'part_rules ' ELSE '' END) ||
-                     (CASE WHEN p.vendlisthandling IS NOT NULL 
-                      THEN 'vendlisthandling(' || p.vendlisthandling || ') ' ELSE '' END))
-            ELSE 'Standard update'
-        END AS reason
-    FROM listprice_final p
-    WHERE p.rn = 1
-      AND p.lookup_priority < 99
-)
--- Final output
-SELECT 
-    prod,
-    vendprod,
-    prodline,
-    arpvendno,
-    avgcost,
-    qtyonhand,
-    unitbuy,
-    original_cost,
-    new_cost AS New_Repl,
-    -- BASEPRICE calculation
-    CASE 
-        WHEN classification IN ('UPDATE', 'SPECIAL_PRICING') 
-             AND NOT (Update_Pricing_On_Decrease = 'N' AND original_cost > new_cost)
-             AND upper(COALESCE(Update_repl_only, '')) <> 'Y'
-        THEN 
+INITIAL_PRICING_SQL = """
+    WITH filtered_vendor AS (
+        SELECT 
+            Vendor, prod, New_List, New_Repl, Prod_lines, Dat_effect,
+            Update_Pricing_On_Decrease, source_file, File_Vendor
+        FROM vendorpricing 
+        WHERE New_Repl IS NOT NULL
+    ),
+    csdp_prep AS (
+        SELECT 
+            arpvendno, prod, vendprod, prodline, unitbuy, avgcost, qtyonhand,
+            lookup_prod,
+            CAST(replcost AS NUMERIC) AS original_cost,
             CASE 
-                WHEN Alt_base_mult IS NOT NULL THEN ROUND(new_cost * Alt_base_mult, 2)
-                ELSE std_baseprice
+                WHEN unitbuy IS NOT NULL AND TRIM(unitbuy) <> ''
+                THEN CAST(unitbuy AS NUMERIC)
+                ELSE NULL
+            END AS unitbuy_num
+        FROM csdpdata
+    ),
+    -- Combine all matches in one pass
+    all_matches AS (
+        -- Priority 1: lookup_prod
+        SELECT
+            c.arpvendno, c.prod, c.vendprod, c.prodline,
+            c.unitbuy, c.unitbuy_num, c.original_cost, c.avgcost, c.qtyonhand,
+            v.New_List, v.New_Repl, v.Prod_lines, v.Dat_effect,
+            v.Update_Pricing_On_Decrease, v.source_file, v.File_Vendor,
+            1 AS lookup_priority
+        FROM filtered_vendor v
+        JOIN csdp_prep c ON v.Vendor = c.arpvendno AND v.prod = c.lookup_prod
+        UNION ALL
+        -- Priority 2: prod (only if not already matched on lookup_prod)
+        SELECT
+            c.arpvendno, c.prod, c.vendprod, c.prodline,
+            c.unitbuy, c.unitbuy_num, c.original_cost, c.avgcost, c.qtyonhand,
+            v.New_List, v.New_Repl, v.Prod_lines, v.Dat_effect,
+            v.Update_Pricing_On_Decrease, v.source_file, v.File_Vendor,
+            2 AS lookup_priority
+        FROM filtered_vendor v
+        JOIN csdp_prep c ON v.Vendor = c.arpvendno AND v.prod = c.prod
+        WHERE NOT EXISTS (
+            SELECT 1 FROM csdp_prep c2 
+            WHERE c2.arpvendno = c.arpvendno 
+            AND c2.lookup_prod = c.prod
+        )
+        UNION ALL
+        -- Priority 3: unmatched 999 vendor items
+        SELECT
+            NULL, v.prod, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+            v.New_List, v.New_Repl, v.Prod_lines, v.Dat_effect,
+            v.Update_Pricing_On_Decrease, v.source_file, v.File_Vendor,
+            3 AS lookup_priority
+        FROM filtered_vendor v
+        WHERE v.File_Vendor = '999'
+        AND NOT EXISTS (
+            SELECT 1 FROM csdp_prep c 
+            WHERE c.arpvendno = v.Vendor AND (c.prod = v.prod OR c.lookup_prod = v.prod)
+        )
+    ),
+    -- Pre-calculate division check and costs
+    with_calcs AS (
+        SELECT 
+            *,
+            CASE
+                WHEN unitbuy_num IS NOT NULL 
+                    AND unitbuy_num > 1
+                    AND ABS((New_Repl / unitbuy_num) - original_cost) < ABS(New_Repl - original_cost)
+                THEN 1 
+                ELSE 0
+            END AS should_divide,
+            CASE
+                WHEN unitbuy_num IS NOT NULL 
+                    AND unitbuy_num > 1
+                    AND ABS((New_Repl / unitbuy_num) - original_cost) < ABS(New_Repl - original_cost)
+                THEN ROUND(New_List / unitbuy_num, 2)
+                ELSE ROUND(New_List, 2)
+            END AS new_vend_list_per_unit,
+            CASE
+                WHEN unitbuy_num IS NOT NULL 
+                    AND unitbuy_num > 1
+                    AND ABS((New_Repl / unitbuy_num) - original_cost) < ABS(New_Repl - original_cost)
+                THEN ROUND(New_Repl / unitbuy_num, 2)
+                ELSE ROUND(New_Repl, 2)
+            END AS new_cost
+        FROM all_matches
+    ),
+    -- Join all reference tables once and calculate standard prices
+    pricing_prep AS (
+        SELECT 
+            w.*,
+            -- Standard base price
+            CASE
+                WHEN w.new_cost < 1.5 THEN ROUND(w.new_cost * p."B-0.01-1.49", 2)
+                WHEN w.new_cost < 5 THEN ROUND(w.new_cost * p."B-1.5-4.99", 2)
+                WHEN w.new_cost < 50 THEN ROUND(w.new_cost * p."B-5-49.99", 2)
+                WHEN w.new_cost < 75 THEN ROUND(w.new_cost * p."B-50-74.99", 2)
+                WHEN w.new_cost < 100 THEN ROUND(w.new_cost * p."B-75-99.99", 2)
+                WHEN w.new_cost < 500 THEN ROUND(w.new_cost * p."B-100-499.99", 2)
+                WHEN w.new_cost < 1000 THEN ROUND(w.new_cost * p."B-500-999.99", 2)
+                ELSE ROUND(w.new_cost * p."B-1000-999999", 2)
+            END AS std_baseprice,
+            -- Standard list price
+            CASE
+                WHEN w.new_cost < 5 THEN ROUND(w.new_cost * p."L-0.01-4.99", 2)
+                WHEN w.new_cost < 50 THEN ROUND(w.new_cost * p."L-5-49.99.1", 2)
+                WHEN w.new_cost < 75 THEN ROUND(w.new_cost * p."L-50-74.99.1", 2)
+                ELSE ROUND(w.new_cost * p."L-75-99999", 2)
+            END AS std_listprice,
+            p."Vendor List Handling" AS vendlisthandling,
+            r.Exclude AS part_rule_exclude,
+            r.Alt_base_mult,
+            r.Alt_list_mult,
+            r.Min_List,
+            r.Update_repl_only,
+            CASE WHEN pe.prodline_to_excl_999 IS NOT NULL THEN 1 ELSE 0 END AS is_excluded,
+            ROW_NUMBER() OVER (PARTITION BY w.prod, w.arpvendno ORDER BY w.lookup_priority) AS rn
+        FROM with_calcs w
+        LEFT JOIN pricing_map p ON p.Vendor = w.arpvendno
+        LEFT JOIN part_rules r ON r."Internal Prod" = w.prod
+        LEFT JOIN prodline_excl pe ON pe.prodline_to_excl_999 = w.prodline
+    ),
+    -- Calculate final list price with all rules
+    listprice_calc AS (
+        SELECT
+            *,
+            -- Calculate raw listprice
+            CASE
+                WHEN Alt_list_mult IS NOT NULL
+                    THEN ROUND(Alt_list_mult * new_cost, 2)
+                WHEN prodline LIKE '%CORE'
+                    THEN std_listprice
+                WHEN prodline = 'WPVP'
+                    THEN COALESCE(NULLIF(new_vend_list_per_unit, 0), std_listprice)
+                WHEN vendlisthandling IS NULL
+                    THEN std_listprice
+                WHEN vendlisthandling = 'list_or_base1.1'
+                    THEN
+                        CASE
+                            WHEN new_vend_list_per_unit IS NULL OR new_vend_list_per_unit = ''
+                                THEN std_listprice
+                            WHEN new_vend_list_per_unit < COALESCE(
+                                CASE WHEN Alt_base_mult IS NOT NULL 
+                                    THEN ROUND(new_cost * Alt_base_mult, 2)
+                                    ELSE std_baseprice
+                                END, 0)
+                                THEN ROUND(
+                                    COALESCE(
+                                        CASE WHEN Alt_base_mult IS NOT NULL 
+                                            THEN ROUND(new_cost * Alt_base_mult, 2)
+                                            ELSE std_baseprice
+                                        END, 0) * 1.1, 2)
+                            ELSE new_vend_list_per_unit
+                        END
+                WHEN vendlisthandling = 'take_min'
+                    THEN
+                        CASE
+                            WHEN new_vend_list_per_unit < std_listprice
+                                THEN new_vend_list_per_unit
+                            ELSE std_listprice
+                        END
+                ELSE std_listprice
+            END AS raw_listprice
+        FROM pricing_prep
+    ),
+    -- Apply minimum list price
+    listprice_min AS (
+        SELECT *,
+            CASE
+                WHEN Min_List IS NOT NULL AND raw_listprice < Min_List
+                    THEN Min_List
+                ELSE raw_listprice
+            END AS min_applied_listprice
+        FROM listprice_calc
+    ),
+    -- Apply final list price floor (base * 1.1)
+    listprice_final AS (
+        SELECT *,
+            CASE
+                WHEN min_applied_listprice <
+                    ROUND(
+                        COALESCE(
+                            CASE WHEN Alt_base_mult IS NOT NULL 
+                                THEN ROUND(new_cost * Alt_base_mult, 2)
+                                ELSE std_baseprice
+                            END, 0) * 1.1, 2)
+                    THEN ROUND(
+                        COALESCE(
+                            CASE WHEN Alt_base_mult IS NOT NULL 
+                                THEN ROUND(new_cost * Alt_base_mult, 2)
+                                ELSE std_baseprice
+                            END, 0) * 1.1, 2)
+                ELSE min_applied_listprice
+            END AS final_listprice
+        FROM listprice_min
+    ),
+    -- Classify records
+    classified AS (
+        SELECT 
+            p.*,
+            CASE
+                WHEN p.New_Repl IS NULL THEN 'NO_MATCH'
+                WHEN upper(COALESCE(p.part_rule_exclude, '')) = 'Y' THEN 'PART_RULE_EXCLUDE'
+                WHEN ABS(p.new_cost - p.original_cost) <= 0.02 THEN 'NO_CHANGE'
+                WHEN is_excluded = 1 AND p.File_Vendor = '999' THEN 'EXCL_PRODLINE_999'
+                WHEN p.Prod_lines IS NOT NULL 
+                    AND p.Prod_lines <> '' 
+                    AND instr(',' || p.Prod_lines || ',', ',' || p.prodline || ',') = 0
+                    THEN 'EXCL_PROD_LINES'
+                WHEN (p.Alt_base_mult IS NOT NULL
+                    OR p.Alt_list_mult IS NOT NULL
+                    OR p.Min_List IS NOT NULL
+                    OR p.vendlisthandling IS NOT NULL)
+                    THEN 'SPECIAL_PRICING'
+                ELSE 'UPDATE'
+            END AS classification,
+            CASE
+                WHEN p.New_Repl IS NULL THEN 'No match'
+                WHEN upper(p.part_rule_exclude) = 'Y' THEN 'Excluded by part_rules'
+                WHEN ABS(p.new_cost - p.original_cost) <= 0.02 THEN 'No price change (within 2¢)'
+                WHEN is_excluded = 1 AND p.File_Vendor = '999' THEN 'Excluded by Prod_lines- misc specific'
+                WHEN p.Prod_lines IS NOT NULL 
+                    AND p.Prod_lines <> '' 
+                    AND instr(',' || p.Prod_lines || ',', ',' || p.prodline || ',') = 0
+                    THEN 'Excluded by Prod_lines'
+                WHEN p.Alt_base_mult IS NOT NULL 
+                    OR p.Alt_list_mult IS NOT NULL 
+                    OR p.Min_List IS NOT NULL 
+                    OR upper(COALESCE(p.Update_repl_only, '')) = 'Y'
+                    OR p.vendlisthandling IS NOT NULL
+                    THEN TRIM(
+                        (CASE WHEN p.Alt_base_mult IS NOT NULL OR p.Alt_list_mult IS NOT NULL 
+                            OR p.Min_List IS NOT NULL OR upper(p.Update_repl_only) = 'Y'
+                        THEN 'part_rules ' ELSE '' END) ||
+                        (CASE WHEN p.vendlisthandling IS NOT NULL 
+                        THEN 'vendlisthandling(' || p.vendlisthandling || ') ' ELSE '' END))
+                ELSE 'Standard update'
+            END AS reason
+        FROM listprice_final p
+        WHERE p.rn = 1
+        AND p.lookup_priority < 99
+    )
+    -- Final output
+    SELECT 
+        prod,
+        vendprod,
+        prodline,
+        arpvendno,
+        File_Vendor,
+        avgcost,
+        qtyonhand,
+        unitbuy,
+        original_cost,
+        new_cost AS New_Repl,
+        -- BASEPRICE calculation
+        CASE 
+            WHEN classification IN ('UPDATE', 'SPECIAL_PRICING') 
+                AND NOT (Update_Pricing_On_Decrease = 'N' AND original_cost > new_cost)
+                AND upper(COALESCE(Update_repl_only, '')) <> 'Y'
+            THEN 
+                CASE 
+                    WHEN Alt_base_mult IS NOT NULL THEN ROUND(new_cost * Alt_base_mult, 2)
+                    ELSE std_baseprice
+                END
+            ELSE NULL
+        END AS baseprice,
+        -- LISTPRICE calculation
+        CASE 
+            WHEN classification IN ('UPDATE', 'SPECIAL_PRICING')
+                AND NOT (Update_Pricing_On_Decrease = 'N' AND original_cost > new_cost)
+                AND upper(COALESCE(Update_repl_only, '')) <> 'Y'
+            THEN final_listprice
+            ELSE NULL
+        END AS listprice,
+        source_file,
+        classification,
+        reason,
+        CASE 
+        WHEN classification = 'UPDATE' THEN
+            CASE
+                WHEN Dat_effect IS NOT NULL
+                    AND DATE(Dat_effect) > DATE('now')
+                THEN strftime('%m/%d', DATE(Dat_effect))
+                    || '/' || substr(strftime('%Y', DATE(Dat_effect)), 3, 2)
+                ELSE strftime('%m/%d', DATE('now'))
+                    || '/' || substr(strftime('%Y', DATE('now')), 3, 2)
             END
         ELSE NULL
-    END AS baseprice,
-    -- LISTPRICE calculation
-    CASE 
-        WHEN classification IN ('UPDATE', 'SPECIAL_PRICING')
-             AND NOT (Update_Pricing_On_Decrease = 'N' AND original_cost > new_cost)
-             AND upper(COALESCE(Update_repl_only, '')) <> 'Y'
-        THEN final_listprice
-        ELSE NULL
-    END AS listprice,
-    source_file,
-    classification,
-    reason,
-    CASE 
-    WHEN classification = 'UPDATE' THEN
-        CASE
-            WHEN Dat_effect IS NOT NULL
-                 AND DATE(Dat_effect) > DATE('now')
-            THEN strftime('%m/%d', DATE(Dat_effect))
-                 || '/' || substr(strftime('%Y', DATE(Dat_effect)), 3, 2)
-            ELSE strftime('%m/%d', DATE('now'))
-                 || '/' || substr(strftime('%Y', DATE('now')), 3, 2)
-        END
-    ELSE NULL
     END AS effective_dt
     FROM classified
     ORDER BY classification, prod;"""
 
 #below is placeholder
-FINAL_PRICING_SQL = """SELECT * FROM initial_pricing
-WHERE reason in ('Standard update', 'vendlisthandling(take_min)', 'vendlisthandling(list_or_base1.1)')"""
+FINAL_PRICING_SQL = """Select prod,
+'' as whse,
+strftime('%m/%d/%y', effective_dt),  
+CASE WHEN
+	(CAST(qtyonhand AS REAL) > 0
+	AND CAST(baseprice AS REAL) <= avgcost * 1.25)
+THEN '' else 'N'
+END AS base_type,
+CASE WHEN
+	(CAST(qtyonhand AS REAL) > 0
+	AND CAST(baseprice AS REAL) <= avgcost * 1.25)
+THEN '' else baseprice
+END AS baseprice, 
+CASE WHEN
+	(CAST(qtyonhand AS REAL) > 0
+	AND CAST(baseprice AS REAL) <= avgcost * 1.25)
+THEN '' else 'N'
+END AS list_type,
+CASE WHEN
+	(CAST(qtyonhand AS REAL) > 0
+	AND CAST(baseprice AS REAL) <= avgcost * 1.25)
+THEN '' else listprice
+END AS list_price,
+'N' AS repl_type,
+New_Repl AS replcost,
+'' AS stand_type,
+'' AS stand_price,
+'U' AS method,
+5 as target
+from initial_pricing ip 
+where classification in ('UPDATE','SPECIAL_PRICING')"""
 
 
 AVGCOST_CLOSE_TO_REPL_SQL = """
@@ -414,3 +436,36 @@ LEFT JOIN pricing_map p
     ON p.Vendor = parts.arpvendno
 ;
 """
+
+EXCEPTION_REPORTING_SQL = """WITH 
+PRIMARYQUERY AS (select prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, original_cost, New_Repl, source_file from initial_pricing ip where classification in ('UPDATE','SPECIAL_PRICING')),
+PRICE_VARIANCE_ALERT AS (select *, 'PRICE_VARIANCE_ALERT' AS alert from PRIMARYQUERY where 
+	(unitbuy IS NOT NULL
+	AND CAST(unitbuy AS REAL) > 0)
+	AND ABS(CAST(New_Repl AS REAL) - CAST(original_cost AS REAL))
+    >= CAST(original_cost AS REAL) * 0.15  --New_Repl is 15% + or more than original cost
+	--ADD ADDITIONAL PRICE_VARIANCE_ALERT qualifications here, later, if needed
+	),
+DEFERRED_REPRICE_ALERT AS (SELECT *, 'DEFERRED_REPRICE_ALERT' AS alert FROM PRIMARYQUERY WHERE 
+	(CAST(qtyonhand AS REAL) > 0
+	AND CAST(baseprice AS REAL) <= avgcost * 1.25)
+	--ADD ADDITIONAL DEFERRED_REPRICE_ALERT qualifications here, later, if needed
+	),
+PREEXISTING_PRICE_RISK_ALERT AS (select prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, replcost AS original_cost, replcost AS New_Repl, NULL AS source_file, 'PREEXISTING_PRICE_RISK_ALERT' AS alert 
+	from csdpdata where
+	prod not in (select prod from initial_pricing where classification in ('UPDATE','SPECIAL_PRICING'))
+	AND
+		(CAST(qtyonhand AS REAL) > 0
+		AND CAST(baseprice AS REAL) <= avgcost * 1.25)),
+NO_MATCH_ALERT AS (SELECT *, 'NO_MATCH_ALERT' AS alert from initial_pricing ip where classification = 'NO_MATCH'),
+NO_CHANGE_ALERT AS (SELECT *, 'NO_CHANGE_ALERT' AS alert from initial_pricing ip where File_Vendor = '999' and classification not in ('UPDATE', 'SPECIAL_PRICING', 'NO_MATCH'))
+SELECT * from PRICE_VARIANCE_ALERT
+UNION ALL
+SELECT * FROM DEFERRED_REPRICE_ALERT
+UNION ALL
+SELECT * FROM PREEXISTING_PRICE_RISK_ALERT
+UNION ALL
+SELECT * FROM NO_MATCH_ALERT
+UNION ALL
+SELECT * FROM NO_CHANGE_ALERT
+Order by source_file, prod;"""

@@ -90,6 +90,10 @@ class PricingFileProcessor:
             self.db_handler.load_data(self.normalized_data)
             self.stats['records_loaded'] = len(self.normalized_data)
             print("✅ Data loaded successfully")
+
+            print("\n⚡ Creating / refreshing indexes...")
+            self.db_handler.ensure_indexes()
+            print("✅ Indexes ready")
         else:
             print("\n⚠️  No data to load")
         
