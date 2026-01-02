@@ -9,11 +9,38 @@ joined AS (
         c.arpvendno, c.prod, c.vendprod, c.prodline, c.unitbuy, c.original_cost, c.avgcost, c.qtyonhand,
         v.New_List, v.New_Repl, v.Prod_lines, v.Dat_effect, 
         v.Update_Pricing_On_Decrease, v.source_file, v.File_Vendor,
-        CASE WHEN v.prod = c.lookup_prod THEN 1 WHEN New_Repl is not null THEN 2 else 99 END AS lookup_priority
+        CASE WHEN v.prod = c.lookup_prod THEN 1 WHEN New_Repl is not null THEN 2 when File_Vendor = '999' THEN 3 else 99 END AS lookup_priority
     FROM filtered_vendor v 
     JOIN csdp_prep c
         ON v.Vendor = c.arpvendno 
         AND (v.prod = c.lookup_prod OR v.prod = c.prod)
+        UNION ALL
+          -- FILE_VENDOR = 999 with NO csdp match
+    SELECT
+        NULL        AS arpvendno,
+        v.prod      AS prod,
+        NULL  AS vendprod,
+        NULL        AS prodline,
+        NULL        AS unitbuy,
+        NULL        AS original_cost,
+        NULL        AS avgcost,
+        NULL        AS qtyonhand,
+        v.New_List,
+        v.New_Repl,
+        v.Prod_lines,
+        v.Dat_effect,
+        v.Update_Pricing_On_Decrease,
+        v.source_file,
+        v.File_Vendor,
+        3 AS lookup_priority
+    FROM filtered_vendor v
+    WHERE v.File_Vendor = '999'
+      AND NOT EXISTS (
+          SELECT 1
+          FROM csdp_prep c
+          WHERE v.Vendor = c.arpvendno
+            AND (v.prod = c.lookup_prod OR v.prod = c.prod)
+      )
 ),
 repl_calc AS (
     SELECT *,
@@ -126,6 +153,7 @@ SELECT
     arpvendno,
     avgcost,
     qtyonhand,
+    unitbuy,
     original_cost,
     new_cost AS New_Repl,
     -- BASEPRICE calculation
