@@ -91,9 +91,29 @@ class PricingFileProcessor:
             self.stats['records_loaded'] = len(self.normalized_data)
             print("✅ Data loaded successfully")
 
-            print("\n⚡ Creating / refreshing indexes...")
-            self.db_handler.ensure_indexes()
-            print("✅ Indexes ready")
+            # print("\n⚡ Creating / refreshing indexes...")
+            # with sqlite3.connect(self.config.DB_FILE) as conn:
+            #     cur = conn.cursor()
+
+            #     cur.execute("""
+            #         CREATE INDEX IF NOT EXISTS idx_vendorpricing_vendor_prod
+            #         ON vendorpricing(Vendor, prod)
+            #         WHERE New_Repl IS NOT NULL
+            #     """)
+
+            #     cur.execute("""
+            #         CREATE INDEX IF NOT EXISTS idx_csdpdata_vendor_prod
+            #         ON csdpdata(arpvendno, prod)
+            #     """)
+
+            #     cur.execute("""
+            #         CREATE INDEX IF NOT EXISTS idx_csdpdata_vendor_lookup
+            #         ON csdpdata(arpvendno, lookup_prod)
+            #     """)
+
+            #     conn.execute("ANALYZE")
+
+            # print("✅ Indexes ready")
         else:
             print("\n⚠️  No data to load")
         

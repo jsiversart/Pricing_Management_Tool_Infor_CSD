@@ -1,6 +1,7 @@
 from config import PATHS, JDBC
 from Data_Handling.sql_queries import CSDPDATA_SQL
 from Normalization.normalization_main import normalization_main
+from Normalization.normalization_indexes import create_vendorpricing_indexes
 from Data_Handling.pricing_map_loader import load_pricing_map
 from Data_Handling.datalake_getter import refresh_csdpdata
 from Calculations.catalog_adds_main import catalog_adds
@@ -32,12 +33,13 @@ def main():
     # else:
     #     print("csdpdata already up to date")
     
-    # #load pricing rules
-    # print("Loading pricing rules...")
-    # load_pricing_map()
+    #load pricing rules
+    print("Loading pricing rules...")
+    load_pricing_map()
 
-    # #normalization
-    # normalization_main()
+    #normalization
+    normalization_main()
+    create_vendorpricing_indexes()
 
     # #nla processing - add later- csdpdata already has a sup_status column - condsider integration of WCNLAS
     # #move files? - add later
