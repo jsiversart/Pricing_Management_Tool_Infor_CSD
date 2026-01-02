@@ -290,7 +290,7 @@ INITIAL_PRICING_SQL = """
     FROM classified
     ORDER BY classification, prod;"""
 
-#below is placeholder
+
 FINAL_PRICING_SQL = """Select prod,
 '' as whse,
 strftime('%m/%d/%y', effective_dt),  
@@ -438,15 +438,15 @@ LEFT JOIN pricing_map p
 """
 
 EXCEPTION_REPORTING_SQL = """WITH 
-PRIMARYQUERY AS (select prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, original_cost, New_Repl, source_file from initial_pricing ip where classification in ('UPDATE','SPECIAL_PRICING')),
-PRICE_VARIANCE_ALERT AS (select *, 'PRICE_VARIANCE_ALERT' AS alert from PRIMARYQUERY where 
+PRIMARYQUERY AS (select prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, original_cost, New_Repl, source_file, baseprice from initial_pricing ip where classification in ('UPDATE','SPECIAL_PRICING')),
+PRICE_VARIANCE_ALERT AS (select prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, original_cost, New_Repl, source_file, 'PRICE_VARIANCE_ALERT' AS alert from PRIMARYQUERY where 
 	(unitbuy IS NOT NULL
 	AND CAST(unitbuy AS REAL) > 0)
 	AND ABS(CAST(New_Repl AS REAL) - CAST(original_cost AS REAL))
     >= CAST(original_cost AS REAL) * 0.15  --New_Repl is 15% + or more than original cost
 	--ADD ADDITIONAL PRICE_VARIANCE_ALERT qualifications here, later, if needed
 	),
-DEFERRED_REPRICE_ALERT AS (SELECT *, 'DEFERRED_REPRICE_ALERT' AS alert FROM PRIMARYQUERY WHERE 
+DEFERRED_REPRICE_ALERT AS (SELECT prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, original_cost, New_Repl, source_file, 'DEFERRED_REPRICE_ALERT' AS alert FROM PRIMARYQUERY WHERE 
 	(CAST(qtyonhand AS REAL) > 0
 	AND CAST(baseprice AS REAL) <= avgcost * 1.25)
 	--ADD ADDITIONAL DEFERRED_REPRICE_ALERT qualifications here, later, if needed
@@ -457,8 +457,8 @@ PREEXISTING_PRICE_RISK_ALERT AS (select prod, vendprod, prodline, arpvendno, avg
 	AND
 		(CAST(qtyonhand AS REAL) > 0
 		AND CAST(baseprice AS REAL) <= avgcost * 1.25)),
-NO_MATCH_ALERT AS (SELECT *, 'NO_MATCH_ALERT' AS alert from initial_pricing ip where classification = 'NO_MATCH'),
-NO_CHANGE_ALERT AS (SELECT *, 'NO_CHANGE_ALERT' AS alert from initial_pricing ip where File_Vendor = '999' and classification not in ('UPDATE', 'SPECIAL_PRICING', 'NO_MATCH'))
+NO_MATCH_ALERT AS (SELECT prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, original_cost, New_Repl, source_file, 'NO_MATCH_ALERT' AS alert from initial_pricing ip where classification = 'NO_MATCH'),
+NO_CHANGE_ALERT AS (SELECT prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, original_cost, New_Repl, source_file, 'NO_CHANGE_ALERT' AS alert from initial_pricing ip where File_Vendor = '999' and classification not in ('UPDATE', 'SPECIAL_PRICING', 'NO_MATCH'))
 SELECT * from PRICE_VARIANCE_ALERT
 UNION ALL
 SELECT * FROM DEFERRED_REPRICE_ALERT
