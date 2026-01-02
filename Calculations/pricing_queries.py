@@ -283,12 +283,19 @@ SELECT
     classification,
     reason,
     CASE 
-        WHEN classification = 'UPDATE' 
-        THEN strftime('%m/%d', CURRENT_DATE) || '/' || substr(strftime('%Y', CURRENT_DATE), 3, 2)
-        ELSE NULL
+    WHEN classification = 'UPDATE' THEN
+        CASE
+            WHEN Dat_effect IS NOT NULL
+                 AND DATE(Dat_effect) > DATE('now')
+            THEN strftime('%m/%d', DATE(Dat_effect))
+                 || '/' || substr(strftime('%Y', DATE(Dat_effect)), 3, 2)
+            ELSE strftime('%m/%d', DATE('now'))
+                 || '/' || substr(strftime('%Y', DATE('now')), 3, 2)
+        END
+    ELSE NULL
     END AS effective_dt
-FROM classified
-ORDER BY classification, prod;"""
+    FROM classified
+    ORDER BY classification, prod;"""
 
 #below is placeholder
 FINAL_PRICING_SQL = """SELECT * FROM initial_pricing
