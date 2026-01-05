@@ -1,5 +1,5 @@
 INITIAL_PRICING_SQL = """
-    WITH filtered_vendor AS (
+       WITH filtered_vendor AS (
         SELECT 
             Vendor, prod, New_List, New_Repl, Prod_lines, Dat_effect,
             Update_Pricing_On_Decrease, source_file, File_Vendor
@@ -200,6 +200,7 @@ INITIAL_PRICING_SQL = """
             p.*,
             CASE
                 WHEN p.New_Repl IS NULL THEN 'NO_MATCH'
+                WHEN p.arpvendno IS NULL THEN 'NO_MATCH'
                 WHEN upper(COALESCE(p.part_rule_exclude, '')) = 'Y' THEN 'PART_RULE_EXCLUDE'
                 WHEN ABS(p.new_cost - p.original_cost) <= 0.02 THEN 'NO_CHANGE'
                 WHEN is_excluded = 1 AND p.File_Vendor = '999' THEN 'EXCL_PRODLINE_999'
@@ -216,6 +217,7 @@ INITIAL_PRICING_SQL = """
             END AS classification,
             CASE
                 WHEN p.New_Repl IS NULL THEN 'No match'
+                WHEN p.arpvendno IS NULL THEN 'No match'
                 WHEN upper(p.part_rule_exclude) = 'Y' THEN 'Excluded by part_rules'
                 WHEN ABS(p.new_cost - p.original_cost) <= 0.02 THEN 'No price change (within 2¢)'
                 WHEN is_excluded = 1 AND p.File_Vendor = '999' THEN 'Excluded by Prod_lines- misc specific'
@@ -275,53 +277,70 @@ INITIAL_PRICING_SQL = """
         source_file,
         classification,
         reason,
-        CASE 
-        WHEN classification = 'UPDATE' THEN
-            CASE
-                WHEN Dat_effect IS NOT NULL
-                    AND DATE(Dat_effect) > DATE('now')
-                THEN strftime('%m/%d', DATE(Dat_effect))
-                    || '/' || substr(strftime('%Y', DATE(Dat_effect)), 3, 2)
-                ELSE strftime('%m/%d', DATE('now'))
-                    || '/' || substr(strftime('%Y', DATE('now')), 3, 2)
-            END
-        ELSE NULL
-    END AS effective_dt
+		 CASE
+		    WHEN classification IN ('UPDATE', 'SPECIAL_PRICING') THEN
+		        CASE
+		            WHEN Dat_effect IS NOT NULL
+		                 AND DATE(Dat_effect) > DATE('now')
+		            THEN
+		                strftime('%m/%d', DATE(Dat_effect))
+		                || '/' || substr(strftime('%Y', DATE(Dat_effect)), 3, 2)
+		            ELSE
+		                strftime('%m/%d', DATE('now'))
+		                || '/' || substr(strftime('%Y', DATE('now')), 3, 2)
+		        END
+		    ELSE NULL
+		END AS effective_dt
     FROM classified
     ORDER BY classification, prod;"""
 
 
-FINAL_PRICING_SQL = """Select prod,
-'' as whse,
-strftime('%m/%d/', effective_dt) || substr(strftime('%Y', effective_dt), 3, 2) AS effective_dt,
-CASE WHEN
-	(CAST(qtyonhand AS REAL) > 0
-	AND CAST(baseprice AS REAL) <= avgcost * 1.25)
-THEN '' else 'N'
-END AS base_type,
-CASE WHEN
-	(CAST(qtyonhand AS REAL) > 0
-	AND CAST(baseprice AS REAL) <= avgcost * 1.25)
-THEN '' else baseprice
-END AS baseprice, 
-CASE WHEN
-	(CAST(qtyonhand AS REAL) > 0
-	AND CAST(baseprice AS REAL) <= avgcost * 1.25)
-THEN '' else 'N'
-END AS list_type,
-CASE WHEN
-	(CAST(qtyonhand AS REAL) > 0
-	AND CAST(baseprice AS REAL) <= avgcost * 1.25)
-THEN '' else listprice
-END AS list_price,
-'N' AS repl_type,
-New_Repl AS replcost,
-'' AS stand_type,
-'' AS stand_price,
-'U' AS method,
-5 as target
-from initial_pricing ip 
-where classification in ('UPDATE','SPECIAL_PRICING')"""
+FINAL_PRICING_SQL = """SELECT
+    prod,
+    '' AS whse,
+    strftime(
+        '%m/%d/',
+        '20' || substr(effective_dt, 7, 2) || '-' ||
+        substr(effective_dt, 1, 2) || '-' ||
+        substr(effective_dt, 4, 2)
+    )
+    || substr(
+        strftime(
+            '%Y',
+            '20' || substr(effective_dt, 7, 2) || '-' ||
+            substr(effective_dt, 1, 2) || '-' ||
+            substr(effective_dt, 4, 2)
+        ),
+        3, 2
+    ) AS effective_date,
+    CASE
+        WHEN CAST(qtyonhand AS REAL) > 0
+         AND CAST(baseprice AS REAL) <= avgcost * 1.25
+        THEN NULL ELSE 'N'
+    END AS base_type,
+    CASE
+        WHEN CAST(qtyonhand AS REAL) > 0
+         AND CAST(baseprice AS REAL) <= avgcost * 1.25
+        THEN NULL ELSE CAST(baseprice AS REAL)
+    END AS baseprice,
+    CASE
+        WHEN CAST(qtyonhand AS REAL) > 0
+         AND CAST(baseprice AS REAL) <= avgcost * 1.25
+        THEN NULL ELSE 'N'
+    END AS list_type,
+    CASE
+        WHEN CAST(qtyonhand AS REAL) > 0
+         AND CAST(baseprice AS REAL) <= avgcost * 1.25
+        THEN NULL ELSE CAST(listprice AS REAL)
+    END AS list_price,
+    'N' AS repl_type,
+    New_Repl AS replcost,
+    '' AS stand_type,
+    '' AS stand_price,
+    'U' AS method,
+    5 AS target
+FROM initial_pricing ip
+WHERE classification IN ('UPDATE','SPECIAL_PRICING');"""
 
 
 AVGCOST_CLOSE_TO_REPL_SQL = """
@@ -406,7 +425,7 @@ parts AS (
 SELECT
     prod,
     '' AS whse,
-    strftime('%m/%d', CURRENT_DATE) || '/' || substr(strftime('%Y', CURRENT_DATE), 3, 2) AS effective_dt,
+    strftime('%m/%d', CURRENT_DATE) || '/' || substr(strftime('%Y', CURRENT_DATE), 3, 2) AS effective_date,
     'N' AS base_type,
     CASE
         WHEN replcost < 1.5 THEN ROUND(replcost*p."B-0.01-1.49",2)
@@ -454,6 +473,7 @@ DEFERRED_REPRICE_ALERT AS (SELECT prod, vendprod, prodline, arpvendno, avgcost, 
 PREEXISTING_PRICE_RISK_ALERT AS (select prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, replcost AS original_cost, replcost AS New_Repl, NULL AS source_file, 'PREEXISTING_PRICE_RISK_ALERT' AS alert 
 	from csdpdata where
 	CAST(arpvendno as int) < 999
+	AND prodline not like '%LK'
 	AND
 	prod not in (select prod from initial_pricing where classification in ('UPDATE','SPECIAL_PRICING'))
 	AND
