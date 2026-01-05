@@ -293,7 +293,7 @@ INITIAL_PRICING_SQL = """
 
 FINAL_PRICING_SQL = """Select prod,
 '' as whse,
-strftime('%m/%d/%y', effective_dt),  
+strftime('%m/%d/', effective_dt) || substr(strftime('%Y', effective_dt), 3, 2) AS effective_dt,
 CASE WHEN
 	(CAST(qtyonhand AS REAL) > 0
 	AND CAST(baseprice AS REAL) <= avgcost * 1.25)

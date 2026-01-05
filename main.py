@@ -17,21 +17,21 @@ def main():
     if ".venv" not in sys.executable:
         raise RuntimeError("Virtual environment not active")
 
-    #csdpdata refresh -- later, use threads to run in parallel with loading pricing rules
+    # csdpdata refresh -- later, use threads to run in parallel with loading pricing rules
 
-    # print("Starting csdpdata refresh...")
+    print("Starting csdpdata refresh...")
 
-    # refreshed = refresh_csdpdata(
-    #     PATHS["internaldb"],
-    #     JDBC,
-    #     CSDPDATA_SQL,
-    #     max_age_hours=48,
-    #     force=False
-    # )
-    # if refreshed:
-    #     print("csdpdata refreshed")
-    # else:
-    #     print("csdpdata already up to date")
+    refreshed = refresh_csdpdata(
+        PATHS["internaldb"],
+        JDBC,
+        CSDPDATA_SQL,
+        max_age_hours=48,
+        force=False
+    )
+    if refreshed:
+        print("csdpdata refreshed")
+    else:
+        print("csdpdata already up to date")
     
     #load pricing rules
     print("Loading pricing rules...")
@@ -44,15 +44,13 @@ def main():
     # #nla processing - add later- csdpdata already has a sup_status column - condsider integration of WCNLAS
     # #move files? - add later
 
-    # #catalog adds
+    #catalog adds
     
-    # catalog_adds()
+    catalog_adds()
 
-    #pricing calculations
+    #pricing calculations & alerts
     
     run_pricing_calculation()
-
-    #pricing alerts / other reports
     
 
 

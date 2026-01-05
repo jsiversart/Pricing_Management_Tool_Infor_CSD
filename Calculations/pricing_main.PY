@@ -34,8 +34,8 @@ def run_pricing_calculation():
 
     final_df = run_query_to_df(conn, FINAL_PRICING_SQL)
 
-    # Optionally add a timestamp column for this batch
-    final_df['Run_TS'] = datetime.now().strftime("%m/%d/%Y %H:%M:%S")
+    # # Optionally add a timestamp column for this batch
+    # final_df['Run_TS'] = datetime.now().strftime("%m/%d/%Y %H:%M:%S")
 
 
     # Unique 12-char filename
