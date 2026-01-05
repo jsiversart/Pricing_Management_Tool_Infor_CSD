@@ -1,3 +1,8 @@
+#==NOTES==
+#add: moving files after loading
+#rewrite: NLA processing- this module is Q&D, fix to use CSDPDATA and price file mapping
+#rehook to postgres db once available, and plan containorization
+
 from config import PATHS, JDBC
 from Data_Handling.sql_queries import CSDPDATA_SQL
 from Normalization.normalization_main import normalization_main
@@ -6,6 +11,7 @@ from Data_Handling.pricing_map_loader import load_pricing_map
 from Data_Handling.datalake_getter import refresh_csdpdata
 from Calculations.catalog_adds_main import catalog_adds
 from Calculations.pricing_main import run_pricing_calculation
+from NLAS_q_and_d import process_nlas
 
 import sys
 if ".venv" not in sys.executable:
@@ -19,19 +25,19 @@ def main():
 
     # csdpdata refresh -- later, use threads to run in parallel with loading pricing rules
 
-    # print("Starting csdpdata refresh...")
+    print("Starting csdpdata refresh...")
 
-    # refreshed = refresh_csdpdata(
-    #     PATHS["internaldb"],
-    #     JDBC,
-    #     CSDPDATA_SQL,
-    #     max_age_hours=48,
-    #     force=False
-    # )
-    # if refreshed:
-    #     print("csdpdata refreshed")
-    # else:
-    #     print("csdpdata already up to date")
+    refreshed = refresh_csdpdata(
+        PATHS["internaldb"],
+        JDBC,
+        CSDPDATA_SQL,
+        max_age_hours=48,
+        force=False
+    )
+    if refreshed:
+        print("csdpdata refreshed")
+    else:
+        print("csdpdata already up to date")
     
     #load pricing rules
     print("Loading pricing rules...")
@@ -41,15 +47,15 @@ def main():
     normalization_main()
     create_vendorpricing_indexes()
 
-    # # #nla processing - add later- csdpdata already has a sup_status column - condsider integration of WCNLAS
-    # # #move files? - add later
+    # #nla processing - q and d in place now, fix later- csdpdata already has a sup_status column - condsider integration of WCNLAS
+    process_nlas()
 
-    # #catalog adds
-    
-    # catalog_adds()
+    # #move files? - add later
 
-    #pricing calculations & alerts
-    
+    #catalog adds
+    catalog_adds()
+
+    #pricing calculations & alerts  
     run_pricing_calculation()
 
     

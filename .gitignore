@@ -19,3 +19,6 @@ email_variables.py
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Q and D iterations
+NLAS_q_and_d.py

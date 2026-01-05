@@ -457,30 +457,32 @@ LEFT JOIN pricing_map p
 """
 
 EXCEPTION_REPORTING_SQL = """WITH 
-PRIMARYQUERY AS (select prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, original_cost, New_Repl, source_file, baseprice from initial_pricing ip where classification in ('UPDATE','SPECIAL_PRICING')),
-PRICE_VARIANCE_ALERT AS (select prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, original_cost, New_Repl, source_file, 'PRICE_VARIANCE_ALERT' AS alert from PRIMARYQUERY where 
-	(unitbuy IS NOT NULL
+PRIMARYQUERY AS (select prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, original_cost, New_Repl, source_file, baseprice, listprice, classification from initial_pricing ip where classification in ('UPDATE','SPECIAL_PRICING')),
+PRICE_VARIANCE_ALERT AS (select prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, original_cost, New_Repl, baseprice, listprice, source_file, 'PRICE_VARIANCE_ALERT' AS alert from PRIMARYQUERY where 
+	((unitbuy IS NOT NULL
 	AND CAST(unitbuy AS REAL) > 0)
-	AND ABS(CAST(New_Repl AS REAL) - CAST(original_cost AS REAL))
-    >= CAST(original_cost AS REAL) * 0.15  --New_Repl is 15% + or more than original cost
+	AND CAST(New_Repl AS REAL) >= CAST(original_cost AS REAL) * 1.15)  --New_Repl is 15% + or more than original cost on VPs
 	--ADD ADDITIONAL PRICE_VARIANCE_ALERT qualifications here, later, if needed
 	),
-DEFERRED_REPRICE_ALERT AS (SELECT prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, original_cost, New_Repl, source_file, 'DEFERRED_REPRICE_ALERT' AS alert FROM PRIMARYQUERY WHERE 
+DEFERRED_REPRICE_ALERT AS (SELECT prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, original_cost, New_Repl, baseprice, listprice, source_file, 'DEFERRED_REPRICE_ALERT' AS alert FROM PRIMARYQUERY WHERE 
+    classification in ('UPDATE','SPECIAL_PRICING')
+    AND
 	(CAST(qtyonhand AS REAL) > 0
 	AND CAST(baseprice AS REAL) <= avgcost * 1.25)
 	--ADD ADDITIONAL DEFERRED_REPRICE_ALERT qualifications here, later, if needed
 	),
-PREEXISTING_PRICE_RISK_ALERT AS (select prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, replcost AS original_cost, replcost AS New_Repl, NULL AS source_file, 'PREEXISTING_PRICE_RISK_ALERT' AS alert 
+PREEXISTING_PRICE_RISK_ALERT AS (select prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, replcost AS original_cost, replcost AS New_Repl, baseprice, listprice, NULL AS source_file, 'PREEXISTING_PRICE_RISK_ALERT' AS alert 
 	from csdpdata where
 	CAST(arpvendno as int) < 999
+	AND NOT (CAST(replcost as REAL)=CAST(baseprice AS REAL) AND CAST(replcost as REAL)=CAST(listprice AS REAL) AND (CAST(replcost as REAL)=60 OR CAST(replcost as REAL)=55)) -- excludes core products
 	AND prodline not like '%LK'
 	AND
 	prod not in (select prod from initial_pricing where classification in ('UPDATE','SPECIAL_PRICING'))
 	AND
 		(CAST(qtyonhand AS REAL) > 0
 		AND CAST(baseprice AS REAL) <= avgcost * 1.25)),
-NO_MATCH_ALERT AS (SELECT prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, original_cost, New_Repl, source_file, 'NO_MATCH_ALERT' AS alert from initial_pricing ip where classification = 'NO_MATCH'),
-NO_CHANGE_ALERT AS (SELECT prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, original_cost, New_Repl, source_file, 'NO_CHANGE_ALERT' AS alert from initial_pricing ip where File_Vendor = '999' and classification not in ('UPDATE', 'SPECIAL_PRICING', 'NO_MATCH'))
+NO_MATCH_ALERT AS (SELECT prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, original_cost, New_Repl, baseprice, listprice, source_file, 'NO_MATCH_ALERT' AS alert from initial_pricing ip where classification = 'NO_MATCH'),
+NO_CHANGE_ALERT AS (SELECT prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, original_cost, New_Repl, baseprice, listprice, source_file, 'NO_CHANGE_ALERT' AS alert from initial_pricing ip where File_Vendor = '999' and classification not in ('UPDATE', 'SPECIAL_PRICING', 'NO_MATCH'))
 SELECT * from PRICE_VARIANCE_ALERT
 UNION ALL
 SELECT * FROM DEFERRED_REPRICE_ALERT
