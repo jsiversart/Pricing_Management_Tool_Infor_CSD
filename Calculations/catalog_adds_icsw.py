@@ -330,6 +330,19 @@ def icsw_adds():
 
     result_df = pd.read_sql_query(query, conn)
 
+    int_cols = [
+        "arpwhse",
+        "arpvendno",
+        "leadtmavg",
+        "usgmths"
+    ]
+
+    for c in int_cols:
+        if c in result_df.columns:
+            result_df[c] = result_df[c].astype("Int64")
+
+
+
     # === EXPORT TO CSV ===
     result_df.to_csv(output_path, index=False)
     print(f"Exported results to {output_path}")

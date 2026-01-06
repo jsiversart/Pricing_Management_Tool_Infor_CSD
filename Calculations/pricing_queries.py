@@ -473,7 +473,8 @@ DEFERRED_REPRICE_ALERT AS (SELECT prod, vendprod, prodline, arpvendno, avgcost, 
 	),
 PREEXISTING_PRICE_RISK_ALERT AS (select prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, replcost AS original_cost, replcost AS New_Repl, baseprice, listprice, NULL AS source_file, 'PREEXISTING_PRICE_RISK_ALERT' AS alert 
 	from csdpdata where
-	CAST(arpvendno as int) < 999
+	prodline NOT IN ('TRQUOT','RUNQUO')
+	AND CAST(arpvendno as int) < 999
 	AND NOT (CAST(replcost as REAL)=CAST(baseprice AS REAL) AND CAST(replcost as REAL)=CAST(listprice AS REAL) AND (CAST(replcost as REAL)=60 OR CAST(replcost as REAL)=55)) -- excludes core products
 	AND prodline not like '%LK'
 	AND
