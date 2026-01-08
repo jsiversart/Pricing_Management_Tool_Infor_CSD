@@ -140,7 +140,8 @@ def run_pricing_calculation():
         # ---------------------------------------------
         # 2. Export CSV
         # ---------------------------------------------
-        avgcost_df.to_csv(supplemental_path, index=False)
+        final_avgcost_df =avgcost_df.drop(columns=['arpvendno'], errors='ignore')
+        final_avgcost_df.to_csv(supplemental_path, index=False)
         print(f"📄 Supplemental export written to {supplemental_path}")
 
         # ---------------------------------------------

@@ -316,29 +316,38 @@ FINAL_PRICING_SQL = """SELECT
     CASE
         WHEN CAST(qtyonhand AS REAL) > 0
          AND CAST(baseprice AS REAL) <= avgcost * 1.25
-        THEN NULL ELSE 'N'
+        THEN NULL 
+        WHEN baseprice is NULL THEN NULL
+        ELSE 'N'
     END AS base_type,
     CASE
         WHEN CAST(qtyonhand AS REAL) > 0
          AND CAST(baseprice AS REAL) <= avgcost * 1.25
-        THEN NULL ELSE CAST(baseprice AS REAL)
+        THEN NULL
+        WHEN baseprice is NULL THEN NULL
+        ELSE CAST(baseprice AS REAL)
     END AS baseprice,
     CASE
         WHEN CAST(qtyonhand AS REAL) > 0
-         AND CAST(baseprice AS REAL) <= avgcost * 1.25
-        THEN NULL ELSE 'N'
+         AND COALESCE(CAST(baseprice AS REAL), 0) <= avgcost * 1.25
+        THEN NULL 
+        WHEN listprice is NULL THEN NULL
+        ELSE 'N'
     END AS list_type,
     CASE
         WHEN CAST(qtyonhand AS REAL) > 0
-         AND CAST(baseprice AS REAL) <= avgcost * 1.25
-        THEN NULL ELSE CAST(listprice AS REAL)
+         AND COALESCE(CAST(baseprice AS REAL), 0) <= avgcost * 1.25
+        THEN NULL 
+        WHEN listprice is NULL THEN NULL
+        ELSE CAST(listprice AS REAL)
     END AS list_price,
     'N' AS repl_type,
     New_Repl AS replcost,
     '' AS stand_type,
     '' AS stand_price,
     'U' AS method,
-    5 AS target
+    5 AS target,
+    arpvendno
 FROM initial_pricing ip
 WHERE classification IN ('UPDATE','SPECIAL_PRICING');"""
 
@@ -449,7 +458,8 @@ SELECT
     '' AS stand_type,
     '' AS stand_price,
     'U' AS method,
-    5 AS target
+    5 AS target,
+    arpvendno
 FROM parts
 LEFT JOIN pricing_map p
     ON p.Vendor = parts.arpvendno
@@ -473,7 +483,7 @@ DEFERRED_REPRICE_ALERT AS (SELECT prod, vendprod, prodline, arpvendno, avgcost, 
 	),
 PREEXISTING_PRICE_RISK_ALERT AS (select prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, replcost AS original_cost, replcost AS New_Repl, baseprice, listprice, NULL AS source_file, 'PREEXISTING_PRICE_RISK_ALERT' AS alert 
 	from csdpdata where
-	prodline NOT IN ('TRQUOT','RUNQUO')
+	prodline NOT IN ('TRQUOT','RUNQUO','GASCOR')
 	AND CAST(arpvendno as int) < 999
 	AND NOT (CAST(replcost as REAL)=CAST(baseprice AS REAL) AND CAST(replcost as REAL)=CAST(listprice AS REAL) AND (CAST(replcost as REAL)=60 OR CAST(replcost as REAL)=55)) -- excludes core products
 	AND prodline not like '%LK'
