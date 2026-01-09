@@ -1,556 +1,830 @@
-Pricing Update Script - Customization Guide
+# Pricing Management System Documentation
 
-📁 File Structure
+**Automated vendor pricing updates and monitoring system**
 
-Your refactored script is now organized into clear, maintainable sections:
+A Python-based tool that processes vendor price files, applies mapping rules, and generates import-ready files for your pricing system (SAAFT/CSD).
 
-pricing\_automation/
+---
 
-├── pricing\_script.py          # Main script (the artifact above)
+## 📑 Table of Contents
 
-├── sql\_queries.py             # All SQL queries in functions
+- [Quick Start](#-quick-start)
+- [Prerequisites](#-prerequisites)
+- [System Overview](#-system-overview)
+- [Directory Structure](#-directory-structure)
+- [File Naming Conventions](#-file-naming-conventions)
+- [Mapping Configuration](#-mapping-configuration)
+- [Running the System](#-running-the-system)
+- [Output Files](#-output-files)
+- [Post-Processing Steps](#-post-processing-steps)
+- [Troubleshooting](#-troubleshooting)
+- [Advanced Topics](#-advanced-topics)
 
-├── config.py                  # Optional: move Config class here
+---
 
-└── README.md                  # This guide
+## Quick Start
 
-🎯 Quick Start
+### Required Paths
 
+```
+Input Directory:  P:\Analyst Files\Working directory\Data Conversion Automations\Pricing Updates\Pricing Files In
+Output Directory: P:\Analyst Files\Working directory\Data Conversion Automations\Pricing Updates\Update Files Out
+Mapping File:     P:\Analyst Files\Working directory\Data Conversion Automations\Pricing Updates\Price update mapping rules.xlsx
+Template File:    P:\Analyst Files\Working directory\Data Conversion Automations\Pricing Updates\Pricing Files In\resources\999 MMDDYY template.xlsx
+```
 
+### Basic Workflow
 
-Copy the main script to pricing\_script.py
+1. Place price files in input directory with correct naming: `[vendor#] [MMDDYY].[ext]`
+2. Verify mapping rules, pricing multipliers are configured for all vendors
+3. Run `python main.py`
+4. Import generated CSV files into SAAFT/CSD
+5. Run DCDCF and PDAPF
+6. Archive processed files
 
-Create sql\_queries.py with the SQL functions (see template below)
+---
 
-Update Config paths to match your environment
+## Prerequisites
 
-Run: python pricing\_script.py
+Before running the system, ensure:
 
+### 1. **Price Files Are Ready**
+- All vendor price files are placed in the **input directory**
+- Files follow the naming convention: `[vendor number] [MMDDYY].[ext]`
+  - Example: `775 010826.txt`
+  - Example: `123 123125.csv`
 
+### 2. **Mapping File Is Configured**
+The mapping file (`Price update mapping rules.xlsx`) must contain:
 
-🔧 Key Customization Points
+- **[mapping] tab**: Column mappings for each vendor
+- **[matrix] tab**: Pricing multipliers and rules for each vendor
+- **[rules] column**: Special pricing rules notation
+- **[part specific rules] tab**: Part-specific rules (for individual item exceptions)
 
-1\. Add Your SQL Queries
+### 3. **Miscellaneous Updates (Optional)**
+For non-price-file updates:
+- Use the template: `999 MMDDYY template.xlsx`
+- Set vendor number to **999**
+- List actual vendor numbers for each item in the template
+- Items will be repriced based on their specific vendor number
 
-In the main script, find these placeholder sections and add your actual SQL:
+---
 
-Product Adds Query
+## System Overview
 
-Location: class SupplementalQueries → PRODUCT\_ADDS
+### What It Does
 
-Replace the placeholder with your logic for identifying new products:
+The Pricing Management System automates the process of:
 
-pythonPRODUCT\_ADDS = """
+1. **Reading** vendor price files in various formats
+2. **Normalizing** data according to mapping rules
+3. **Calculating** new prices based on multipliers and special rules
+4. **Generating** import-ready CSV files
+5. **Identifying** exceptions and pricing issues
+6. **Tracking** all pricing updates in a centralized log
 
--- Your SQL to identify products that need to be added
+### Key Components
 
-SELECT DISTINCT
+```
+Pricing_Management/
+├── main.py                    # Main execution script
+├── test_run.py               # Testing script
+├── config_example.py         # Configuration template
+├── Calculations/             # Pricing calculation logic
+├── Data_Handling/            # File I/O and data processing
+├── Normalization/            # Data standardization
+└── Notifications/            # Alerting and reporting
+```
 
-&nbsp;   v.prod,
+---
 
-&nbsp;   v.Vendor AS arpvendno,
+## 📁 Directory Structure
 
-&nbsp;   -- add your columns here
+### Input Directory
+**Location**: `P:\Analyst Files\Working directory\Data Conversion Automations\Pricing Updates\Pricing Files In`
 
-FROM vendorpricing v
+This is where you place vendor price files for processing. Each file should follow the naming convention.
 
-LEFT JOIN csdpdata c ON v.prod = c.prod
+**Subdirectories**:
+- `resources/`: Contains the misc update template (`999 MMDDYY template.xlsx`)
+- `archive/`: Move processed files here after successful import
 
-WHERE c.prod IS NULL  -- or your logic
+### Output Directory
+**Location**: `P:\Analyst Files\Working directory\Data Conversion Automations\Pricing Updates\Update Files Out`
 
-"""
+Generated files appear here:
+- Main import CSV files
+- Exception reports
+- Summary files
 
-Validation Queries
+**Subdirectories**:
+- `archive/`: Move processed output files here after successful import
 
-Location: class ValidationQueries → VALIDATION\_QUERIES
+---
 
-Add as many validation queries as needed:
+## 📝 File Naming Conventions
 
-pythonVALIDATION\_QUERIES = {
+### Input Files (Vendor Price Files)
 
-&nbsp;   "Price\_Comparison": """
+**Format**: `[vendor number] [MMDDYY].[extension]`
 
-&nbsp;       -- Compare export vs current data
+**Examples**:
+- `775 010826.txt` - Vendor 775, January 8, 2026
+- `123 123125.csv` - Vendor 123, December 31, 2025
+- `999 011526.xlsx` - Miscellaneous updates, January 15, 2026
 
-&nbsp;       SELECT \* FROM export\_temp e
+**Rules**:
+- Vendor number can be any length
+- Date must be exactly 6 digits (MMDDYY)
+- Space between vendor number and date is required
+- File extension can be: `.txt`, `.csv`, `.xlsx`, `.xls`
+
+### Output Files
+
+**Main Import File**: `[YYMM][random string].csv`
+- Example: `2601abc1.csv` (January 2026)
+
+**Exceptions File**: `Pricing_Exceptions_[YYMM][random string].xlsx`
+
+**Cost Adjustment Summary**: `cost_adj_for_replcost_equal_avgcost_MMDDYY.txt`
+- Generated only when deferred pricing items exist
+
+---
+
+## 🗺️ Mapping Configuration
+
+The mapping file (`Price update mapping rules.xlsx`) is the heart of the system. It contains three critical tabs:
+
+### 1. [mapping] Tab - Column Mappings
+
+Defines how columns in vendor price files map to your system fields. Each vendor may have different file formats, column names, and data structures.
+
+**Core Concept**: The system needs to know where to find critical data in each vendor's file. Some vendors use named columns (headers), others use fixed letter positions, and some use fixed-width formats.
+
+**Required Columns in Mapping Tab**:
+
+- **Vendor #**: Vendor number (must match filename)
+- **Updatable Product Lines**: Which product lines from this vendor should be processed
+  - Example: `TRLGPT, TRSMPT, TREXCL` or `WPEP, WPDISP, WPMSBR`
+- **Column Type Definition**: How columns are identified in the vendor file
+  - `Name`: Use column headers/names
+  - `Letter`: Use Excel-style column letters (A, B, C, etc.)
+  - `fixed width`: Use character positions
+- **Part # Column**: Where to find the part/item number
+- **Replacement Cost Column**: Where to find the cost
+- **Description Column**: Where to find the item description
+- **List Price Column**: Vendor's list price (if provided)
+- **Previous Price Column**: Last communicated price (if available)
+- **Effective Date Column**: When pricing becomes effective
+- **Additional columns as needed** (Vendor #, Core, returnable flags, etc.)
+
+**Column Type Examples**:
+
+1. **Name-Based Mapping** (vendor uses headers):
+   ```
+   Column Type: Name
+   Part # Column: MNEMONIC
+   Replacement Cost Column: New_Net
+   Description Column: DESCRIPTION
+   ```
+   System looks for columns with these exact names in the vendor file
+
+2. **Letter-Based Mapping** (no headers, use column positions):
+   ```
+   Column Type: Letter
+   Part # Column: A
+   Replacement Cost Column: E
+   Description Column: D
+   List Price Column: K
+   ```
+   System uses Excel-style column letters (A=1st column, B=2nd, etc.)
+
+
+**Special Configuration Options**:
+
+- **Alternative Delimiter**: 
+  - Default: Comma (,) for CSV files
+  - Override examples: `\t` (tab), `~` (tilde), `|` (pipe)
+  - Used when vendor file uses non-standard separators
+
+- **Update Pricing On Decrease**: 
+  - `Y`: Update prices even when they go down
+	- margins will be protected by deferred repricing alert checks, if the price is going down and item would be pushed under margin, replcost only is updated, base and list updates deferred
+  - Blank/N: Only update when prices increase (safety feature)
+
+- **Exclusion Criteria** (up to 3 sets):
+  - **Exclusion Column X**: Which column to check
+  - **Exclusion Criteria X**: What to look for
+  
+  **Exclusion Types**:
+  - `in:` - Exact match(es), comma-separated
+    - Example: `in:0` excludes items where price = 0
+    - Example: `in:USE|KIT` excludes items marked USE or KIT
+  - `contains:` - Partial text match
+    - Example: `contains:NLA` excludes items with "NLA" in description
+    - Example: `contains:999` excludes items with 999 in specified column
+
+**Real-World Examples**:
+
+**Example 1 - Vendor 775 (Named columns, multiple exclusions)**:
+```
+Vendor: 775
+Product Lines: TRLGPT, TRSMPT, TREXCL
+Column Type: Name
+Part #: MNEMONIC
+Cost: New_Net
+Description: DESCRIPTION
+Previous Price: Last_Communicated_Net
+Effective Date: Effective_Date
+Additional Rules: y (has returnable flag)
+Update On Decrease: Y
+Exclusion 1: New_Net | in:0 (skip items with 0 cost)
+```
+
+**Example 2 - Vendor 825 (Letter-based, custom delimiter)**:
+```
+Vendor: 825
+Product Lines: WPEP, WPDISP, WPMSBR, WPMSDC, WPVP
+Column Type: Letter
+Part #: B
+Cost: I
+Description: D
+List Price: K
+Vendor # Column: Q
+Returnable Column: M
+Additional Rules: y (core value handling)
+Alternative Delimiter: ~ (tilde)
+Update On Decrease: Y
+Exclusion 1: C | in:USE|KIT (skip USE and KIT items)
+```
+
+**Example 3 - Vendor 797 (Fixed-width format)**:
+```
+Vendor: 797
+Product Lines: WCEP, WCUPDT, WCPT
+Column Type: fixed width
+Widths: 0-14;15-33;34-35;36-36;37-37;38-38;...
+Additional Rules: y
+Update On Decrease: Y
+Exclusion 1: B | contains:USE
+Exclusion 2: N | contains:999
+```
+
+**Example 4 - Vendor 999 (Miscellaneous updates)**:
+```
+Vendor: 999
+Column Type: Name
+Part #: Part Number
+Cost: New Price
+Previous Price: Old Price
+Vendor: Vendor (each row specifies its actual vendor)
+Update On Decrease: Y
+```
+Used for one-off updates where each item may belong to different vendors
+
+**Tips for Configuration**:
+
+1. **Always verify column mappings** before first run with new vendor
+2. **Test with small sample** to ensure mappings are correct
+3. **Document special cases** in NOTES column
+4. **Review exclusions carefully** - they permanently skip items
+5. **Use fixed-width only when necessary** - it's more fragile
+6. **Keep alternative delimiters consistent** across similar vendors
+
+
+### 2. [matrix] Tab - Pricing Rules
+
+Contains pricing multipliers for each vendor based on cost ranges. The system applies different multipliers depending on the item's cost level.
+
+**Structure**:
+```
+Vendor | 0.01-1.49 | 1.5-4.99 | 5-49.99 | ... | 0.01-4.99 | 5-49.99 | ... | Special Rules
+-------|-----------|----------|---------|-----|-----------|---------|-----|---------------
+17     | 1.5       | 1.5      | 1.5     | ... | 2.5       | 2.5     | ... | 
+47     | 1.43      | 1.43     | 1.43    | ... | 2.5       | 2.5     | ... | take_min
+```
+
+**Column Groups**:
+
+1. **Base Price Multipliers** (first set of cost ranges):
+   - 0.01-1.49, 1.5-4.99, 5-49.99, 50-74.99, 75-99.99, 100-499.99, 500-999.99, 1000-999999
+   - Applied to replacement cost to calculate base selling price
+   - Example: Item costs $10, falls in 5-49.99 range, uses that column's multiplier
+
+2. **List Price Multipliers** (second set of cost ranges):
+   - 0.01-4.99, 5-49.99, 50-74.99, 75-99999
+   - Applied to replacement cost to calculate list price
+   - Higher than base price multipliers
+
+**Special Pricing Rules**:
+
+The system supports special rules in the final columns:
+
+- **take_min**: Use the lower value between calculated price and vendor's list price
+  - Example: Calculated = $15, Vendor List = $12 → Use $12
+- **take_max**: Use the higher value between calculated price and vendor's list price
+  - Example: Calculated = $15, Vendor List = $18 → Use $18
+- **list_or_baseX**: If a vendor list price is present, use the vendor list for list price, unless vendor list price is less than calculated base price.  If  list price is less than calculated base price, base price is multiplied by X 	(change x to multiplier) and that is used for list. 
+
+
+**How It Works**:
+1. System identifies item's replacement cost
+2. Determines which cost range the item falls into
+3. Applies corresponding multiplier from that column
+4. If special rules exist, applies those after calculation
+5. Final price is used for the update
+
+
+### 3. [parts specific rules] Tab - Part-Specific Rules
+
+**Purpose**: Override general vendor rules for specific parts that require special handling
+
+**Use Cases**:
+- Items with high average cost but lower replacement cost- that need base and list price holds until average costs stabilize
+- Items requiring alternative multipliers different from vendor defaults
+- Items that should only update replacement cost (not pricing)
+- Exclusion of specific items from updates
+- Items with minimum list price requirements
+- Special product-specific agreements or contracts
+
+**Column Definitions**:
+
+- **Internal Prod**: Your internal product/part number
+- **Exclude**: Mark to completely exclude item from any updates
+- **Update_repl_only**: Only update replacement cost, don't change selling prices
+  - Use when: Costs are volatile or average cost is elevated
+- **Alt_base_mult**: Alternative base price multiplier (overrides [matrix] tab)
+  - Example: 1.35, 1.65, 2.48
+- **Alt_list_mult**: Alternative list price multiplier (overrides [matrix] tab)
+  - Example: 2.48 for special product categories
+- **Min_List**: Enforce minimum list price regardless of calculation
+- **Avg_cost_hold**: Hold pricing updates until average cost aligns with replacement cost
+  - Common scenario: Average cost is high, wait for it to drop closer to replacement cost
+- **Update_repl_only-NOT_CHECKING_AVG**: Update replacement cost only, bypass average cost checks
+  - Use for: Items with persistent cost calculation issues.  This field is informational only
+- **Reasoning**: Document why the rule exists (for future reference)
+
+**Typical Scenarios**:
+
+1. **High Average Cost Hold**:
+   ```
+   Avg_cost_hold = Y
+   Reasoning: "avg cost high, hold base and list til avg close to replcost"
+   ```
+   System will skip price updates but may still update replacement cost
+
+2. **Alternative Multipliers**:
+   ```
+   Alt_base_mult = 1.65
+   Alt_list_mult = 2.48
+   Reasoning: "Battery multiplier"
+   ```
+   Used for special product categories with different margin requirements
+
+3. **Replacement Cost Only**:
+   ```
+   Update_repl_only = Y
+   Reasoning: "addon cost issue - only update replacement cost until resolved"
+   ```
+   Updates cost but freezes selling prices until issue is resolved
+
+4. **Special Agreement**:
+   ```
+   Alt_base_mult = 1.35
+   Reasoning: "Per Mark" or "Special contract"
+   ```
+   Custom pricing per business agreement
+
+**Important**: 
+- Part-specific rules in [tab] tab **always override** [matrix] tab rules
+- Clear or edit these entries after processing `cost_adj_for_replcost_equal_avgcost` summary files and pricing exceptions
+- Regularly review and clean up outdated rules
+- Document reasoning for future reference and troubleshooting
+
+
+---
+
+## 🎯 Running the System
+
+### Step-by-Step Execution
+
+#### 1. Prepare Input Files
+```bash
+# Place all vendor files in input directory
+# Example:
+P:\...\Pricing Files In\775 010826.txt
+P:\...\Pricing Files In\123 010826.csv
+P:\...\Pricing Files In\999 010826.xlsx
+```
+
+#### 2. Run the Script
+```bash
+python main.py
+```
+
+**What Happens**:
+- System reads all files from input directory
+- Applies mapping rules from mapping file
+- Calculates new prices based on multipliers
+- Identifies exceptions and edge cases
+- Generates output files
+
+#### 3. Monitor Progress
+The system will display:
+- Files being processed
+- Number of items processed per vendor
+- Exceptions identified
+- Output files generated
+
+---
+
+## 📤 Output Files
+
+### 1. Main Import File(s)
+
+**Format**: `[YYMM][random string].csv`
+
+**Content**: Price updates ready for system import
+- Contains: item number, vendor, new price, cost, etc.
+- Pre-formatted for SAAFT/CSD import
+- May include multiple files if deferred pricing exists
+
+**Columns** (typical):
+```
+prod, arpvendno, baseprice, replcost, avgcost, ...
+```
 
-&nbsp;       INNER JOIN csdpdata c ON e.prod = c.prod
+### 2. Pricing Exceptions File
 
-&nbsp;       WHERE e.baseprice <> c.baseprice
+**Format**: `Pricing_Exceptions_[YYMM][random string].xlsx`
 
-&nbsp;   """,
+**Content**: Items that couldn't be automatically processed
 
-&nbsp;   
+**Exception Types**:
+- **No Match**: Item not found in vendor mapping
+- **No Change**: Calculated price matches existing price
+- **Special Pricing Applies**: Item has override rules
+- **Failsafe Triggered**: Safety check prevented update
 
-&nbsp;   "Missing\_Vendors": """
+**Action Required**: Review each exception and determine if manual intervention is needed.
 
-&nbsp;       -- Check for orphaned vendor references
+### 3. Cost Adjustment Summary (Conditional)
 
-&nbsp;       SELECT DISTINCT arpvendno 
+**File 1**: `[YYMM][random string].csv` (additional import file)
 
-&nbsp;       FROM export\_temp
+**File 2**: `cost_adj_for_replcost_equal_avgcost_MMDDYY.txt` (summary report)
 
-&nbsp;       WHERE arpvendno NOT IN (SELECT vendor\_id FROM vendors)
+**When Generated**: When items have average cost equal to replacement cost
 
-&nbsp;   """,
+**Purpose**: These items require two-stage processing:
+1. First import adjusts the cost
+2. Second import (deferred) adjusts the price after cost stabilizes
 
-&nbsp;   
+**Summary File Contains**:
+- List of affected items
+- Current avg cost vs replacement cost
+- Recommended action
 
-&nbsp;   # Add more queries here
+### 4. Pricing Upload Log
 
-}
+**Format**: Excel file with auto-fitted columns
 
-2\. Configure Post-Processing Scripts
+**Location**: Defined in log folder configuration
 
-Location: class Config → POST\_PROCESS\_SCRIPTS
+**Content**: Historical record of all price updates
+- Timestamp
+- Vendor
+- Number of items updated
+- File names
+- User who ran the update
 
-pythonPOST\_PROCESS\_SCRIPTS = \[
+---
 
-&nbsp;   r"P:\\Scripts\\update\_inventory.py",
+## 🔄 Post-Processing Steps
 
-&nbsp;   r"P:\\Scripts\\notify\_team.py",
+After the system generates files, complete these steps:
 
-]
+### 1. System Import
 
-These scripts run sequentially after the main process completes.
+**For Each Generated CSV File**:
 
-3\. Customize Output Locations
+```bash
+# Load into SAAFT/CSD
+1. Open SAAFT or CSD interface
+2. Navigate to import function
+3. Select generated CSV file ([YYMM][random string].csv)
+4. Confirm import settings
+5. Execute import
+```
 
-Location: class Config
+### 2. Run DCDCF
 
-pythonclass Config:
+**What**: Data Conversion and Data Check Function
 
-&nbsp;   OUTPUT\_DIR = r"P:\\Your\\Path\\Here"
+**When**: After importing EACH CSV file
 
-&nbsp;   PRODUCT\_ADDS\_DIR = r"P:\\Your\\ProductAdds\\Path"
+**Purpose**: Validates and processes the imported data
 
-&nbsp;   VALIDATION\_DIR = r"P:\\Your\\Validation\\Path"
+```bash
+# Run DCDCF for each import
+DCDCF [import_file_id]
+```
 
-📊 What Gets Generated
+**Wait**: Allow DCDCF to complete before proceeding to next file
 
-Main Exports
+### 3. Run PDAPF (Once)
 
+**What**: Pricing Data Application and Processing Function
 
+**When**: After ALL DCDCF jobs complete
 
-Pricing Updates → {OUTPUT\_DIR}/{YYMM}{RAND}.csv
+**Purpose**: Applies pricing changes across the system
 
+```bash
+# Run once after all imports are done
+PDAPF
+```
 
+### 4. Update Mapping File
 
-Contains all approved price changes
+**Critical**: Update mapping rules to prevent issues in next run
 
-Ready for system import
+#### A. Clear/Edit "Avg Price Hold" Rules
 
+**Reference**: Items in `cost_adj_for_replcost_equal_avgcost_MMDDYY.txt`
 
+**Action**:
+- Open mapping file [tab] tab
+- Find items listed in summary file
+- Clear the "avg price hold" checkbox OR delete entire row
+- This allows these items to be repriced in the next cycle
 
+#### B. Add "Deferred Reprice Alert" Items
 
+**Reference**: Items marked for deferred repricing in main output
 
-Pricing Exceptions → {OUTPUT\_DIR}/Pricing\_Exceptions\_{YYMM}{RAND}.xlsx
+**Action**:
+- Add items to [part specific rules] tab
+- Check "avg price hold" column
+- These items will be repriced in the next update cycle
 
+#### C. Resolve Pricing Exceptions
 
+**Reference**: `Pricing_Exceptions_[YYMM]*.xlsx`
 
-Items that couldn't be updated (with reasons)
+**Actions**:
+1. Review each exception
+2. Determine root cause (missing mapping, incorrect multiplier, etc.)
+3. Update mapping file accordingly
+4. Document resolution in notes column
 
-Duplicates removed automatically
+**Common Fixes**:
+- Add missing vendor to [mapping] or [matrix] tabs
+- Correct column mappings
+- Add part-specific rules in [tab] tab
+- Update multipliers
 
+### 5. Archive Files
 
+**Move to Archive**:
 
+**Input Files**:
+```
+From: P:\...\Pricing Files In\775 010826.txt
+To:   P:\...\Pricing Files In\archive\775 010826.txt
+```
 
+**Output Files**:
+```
+From: P:\...\Update Files Out\2601abc123def.csv
+To:   P:\...\Update Files Out\archive\2601abc123def.csv
+```
 
-Export Log → {LOG\_FOLDER}/pricing upload log.xlsx
+**Best Practice**: Create subfolders by month or vendor for organization
 
+---
 
+## 🔧 Troubleshooting
 
-Tracks all exports with timestamps and vendor info
+### Common Issues and Solutions
 
-Auto-fit column widths
+#### Issue: File Not Processing
 
+**Symptom**: Input file ignored by system
 
+**Possible Causes**:
+1. Incorrect filename format
+2. File in wrong directory
+3. File already processed (duplicate)
 
+**Solutions**:
+- Verify filename matches: `[vendor#] [MMDDYY].[ext]`
+- Check file is in input directory (not archive subfolder)
+- Ensure file hasn't been processed before
 
+---
 
+#### Issue: "No Mapping Found" Exception
 
+**Symptom**: All items from a vendor appear in exceptions file
 
-Supplemental Reports
+**Cause**: Vendor not configured in mapping file
 
+**Solution**:
+1. Open `Price update mapping rules.xlsx`
+2. Add vendor to [mapping] tab with column mappings
+3. Add vendor to [matrix] tab with pricing rules
+4. Re-run script
 
+---
 
-Avg Cost Adjustments → {OUTPUT\_DIR}/{YYMM}{RAND}.csv
+#### Issue: Prices Not Changing
 
+**Symptom**: Items processed but prices remain the same
 
+**Possible Causes**:
+1. Multiplier set to 1.0 (no change)
+2. "Hold avg price" rule active
+3. Vendor cost hasn't changed
 
-Items where avg cost ≈ repl cost
+**Solutions**:
+- Check [matrix] tab for correct multiplier
+- Review [tab] tab for part-specific holds
+- Verify vendor file contains updated costs
 
-Includes summary text file
+---
 
+#### Issue: Too Many Exceptions
 
+**Symptom**: Large number of items in exceptions file
 
+**Possible Causes**:
+1. Incorrect column mappings
+2. Data format issues in vendor file
+3. Missing product data in system
 
+**Solutions**:
+- Review [mapping] tab column assignments
+- Open vendor file and verify data structure
+- Check if vendor changed their file format
+- Contact vendor if data quality issues persist
 
-Product Adds → {PRODUCT\_ADDS\_DIR}/PROD ADDS {DDMMYY}.xlsx
+---
 
+#### Issue: Deferred Pricing File Generated
 
+**Symptom**: Two CSV files generated instead of one
 
-New products to add to system
+**Explanation**: This is expected behavior when avg cost = replacement cost
 
-Only generated if results found
+**Action Required**:
+1. Import first CSV normally
+2. Run DCDCF
+3. Wait for cost to stabilize (may take one cycle)
+4. Import second CSV in next update cycle
+5. Update mapping file to clear hold rules (see Post-Processing step 4A)
 
+---
 
+## 📚 Advanced Topics
 
 
+### Margin Checking
 
 
+### Product Line Exclusions
 
-Validation Reports
+Some product lines may be excluded from automatic updates:
 
+**Configuration**: Specify in [matrix] tab or system configuration
 
+**Common Exclusions**:
+- Special contract items
+- Consignment inventory
+- Items under price protection agreements
 
-Validation Issues → {VALIDATION\_DIR}/Validation\_{QueryName}\_{timestamp}.xlsx
+---
 
+### Miscellaneous Updates (Vendor 999)
 
+Use vendor 999 for updates not from a standard vendor price file:
 
-One file per validation query that fails
+**Use Cases**:
+- One-off price adjustments
+- Corrections
+- Price locks/unlocks
+- Cross-vendor updates
 
-Only generated if issues detected
+**Process**:
+1. Copy template: `999 MMDDYY template.xlsx`
+2. Fill in items with their ACTUAL vendor numbers
+3. System will apply each vendor's specific rules
+4. Place in input directory
+5. Run normally
 
+---
 
+### Testing Mode
 
+Use `test_run.py` for testing without affecting production data:
 
+```bash
+python test_run.py
+```
 
+**What It Does**:
+- Processes files without generating final imports
+- Creates test output in separate directory
+- Allows validation of mapping changes
+- Useful for troubleshooting
 
+---
 
-🔍 Understanding the Flow
+## 📞 Support and Feedback
 
-1\. Load Mapping Files
+### Getting Help
 
-&nbsp;  ├─ Pricing Multipliers (with B-/L- prefix logic)
+If you encounter issues:
 
-&nbsp;  ├─ Part-Specific Rules
+1. **Check this documentation** for common solutions
+2. **Review the exceptions file** for specific error messages
+3. **Verify mapping configuration** matches vendor file structure
+4. **Test with a small batch** of items first
+5. **Document the issue** with screenshots and error messages
 
-&nbsp;  └─ Product Line Exclusions
+### Reporting Issues
 
+When reporting a problem, include:
+- Input file name and vendor
+- Error message or unexpected behavior
+- Steps to reproduce
+- Screenshot of exceptions file (if applicable)
+- Current mapping configuration for that vendor
 
+---
 
-2\. Generate Main Updates
+## 📋 Quick Reference
 
-&nbsp;  ├─ Run UPDATES\_SQL
+### Essential File Paths
+```
+Input:    P:\Analyst Files\Working directory\Data Conversion Automations\Pricing Updates\Pricing Files In
+Output:   P:\Analyst Files\Working directory\Data Conversion Automations\Pricing Updates\Update Files Out
+Mapping:  P:\Analyst Files\Working directory\Data Conversion Automations\Pricing Updates\Price update mapping rules.xlsx
+Template: P:\Analyst Files\Working directory\Data Conversion Automations\Pricing Updates\Pricing Files In\resources\999 MMDDYY template.xlsx
+```
 
-&nbsp;  ├─ Export to CSV
+### Naming Conventions
+```
+Input:  [vendor#] [MMDDYY].[ext]
+Output: [YYMM][random].csv
+```
 
-&nbsp;  └─ Log to Excel
+### Processing Workflow
+```
+1. Place files → 2. Run main.py → 3. Import CSVs → 4. Run DCDCF → 5. Run PDAPF → 6. Update mapping → 7. Archive
+```
 
+### Critical Tabs in Mapping File
+```
+[mapping] → Column mappings
+[matrix]  → Pricing rules and multipliers  
+[tab]     → Part-specific exceptions
+[rules]   → Special pricing rule definitions
+```
 
+---
 
-3\. Generate Exceptions
+## 📄 Appendix: Configuration Template
 
-&nbsp;  ├─ Run NO\_MATCH\_SQL
+### config_example.py Structure
 
-&nbsp;  ├─ Run NO\_CHANGE\_SQL
+```python
+# Copy to config.py and customize
 
-&nbsp;  ├─ Run SPECIAL\_PRICING\_SQL
+class Config:
+    # Directories
+    INPUT_DIR = r"P:\...\Pricing Files In"
+    OUTPUT_DIR = r"P:\...\Update Files Out"
+    
+    # Files
+    MAPPING_FILE = r"P:\...\Price update mapping rules.xlsx"
+    TEMPLATE_FILE = r"P:\...\999 MMDDYY template.xlsx"
+    LOG_FILE = r"P:\...\pricing upload log.xlsx"
+    
+    # Processing Rules
+    DEFAULT_MULTIPLIER = 1.35
+    MIN_MARGIN = 0.20
+    MAX_MARGIN = 0.45
+    
+    # Feature Flags
+    ENABLE_DEFERRED_PRICING = True
+    ENABLE_VALIDATION_CHECKS = True
+    GENERATE_EXCEPTIONS = True
+```
 
-&nbsp;  ├─ Run FAILSAFE\_SQL
+---
 
-&nbsp;  ├─ Anti-join against updates (remove duplicates)
-
-&nbsp;  └─ Export to Excel
-
-
-
-4\. Generate Supplemental Reports
-
-&nbsp;  ├─ Avg Cost adjustments
-
-&nbsp;  └─ Product adds
-
-
-
-5\. Run Validations
-
-&nbsp;  ├─ Load updates into temp table
-
-&nbsp;  ├─ Run each validation query
-
-&nbsp;  └─ Export reports if issues found
-
-
-
-6\. Post-Processing
-
-&nbsp;  └─ Execute external scripts
-
-
-
-7\. Cleanup
-
-&nbsp;  └─ Close database connection
-
-🛠️ Advanced Customization
-
-Adding New Report Types
-
-
-
-Add SQL query to appropriate class:
-
-
-
-pythonclass SupplementalQueries:
-
-&nbsp;   YOUR\_NEW\_REPORT = """
-
-&nbsp;   SELECT ...
-
-&nbsp;   """
-
-
-
-Add generation logic in PricingProcessor:
-
-
-
-pythondef generate\_supplemental\_reports(self):
-
-&nbsp;   # ... existing code ...
-
-&nbsp;   
-
-&nbsp;   # Your new report
-
-&nbsp;   new\_report\_df = self.db.query\_to\_df(
-
-&nbsp;       SupplementalQueries.YOUR\_NEW\_REPORT
-
-&nbsp;   )
-
-&nbsp;   
-
-&nbsp;   if not new\_report\_df.empty:
-
-&nbsp;       FileExporter.export\_excel(
-
-&nbsp;           new\_report\_df,
-
-&nbsp;           Config.YOUR\_DIR,
-
-&nbsp;           "your\_filename.xlsx"
-
-&nbsp;       )
-
-Custom Export Formats
-
-Modify FileExporter class to add new export types:
-
-python@staticmethod
-
-def export\_with\_formatting(df, directory, filename):
-
-&nbsp;   """Export with custom Excel formatting"""
-
-&nbsp;   filepath = os.path.join(directory, filename)
-
-&nbsp;   
-
-&nbsp;   with pd.ExcelWriter(filepath, engine='openpyxl') as writer:
-
-&nbsp;       df.to\_excel(writer, sheet\_name='Data', index=False)
-
-&nbsp;       
-
-&nbsp;       # Add your formatting here
-
-&nbsp;       workbook = writer.book
-
-&nbsp;       worksheet = writer.sheets\['Data']
-
-&nbsp;       # ... custom formatting ...
-
-&nbsp;   
-
-&nbsp;   return filepath
-
-Adding Email Notifications
-
-Add to PostProcessor class:
-
-python@staticmethod
-
-def send\_email\_notification(results):
-
-&nbsp;   """Send email with export summary"""
-
-&nbsp;   import smtplib
-
-&nbsp;   from email.mime.text import MIMEText
-
-&nbsp;   
-
-&nbsp;   msg = MIMEText(f"Updates: {len(results\['updates'])} items")
-
-&nbsp;   # ... configure and send ...
-
-📝 SQL Queries Template (sql\_queries.py)
-
-Create this file with all your SQL:
-
-python"""
-
-SQL Queries for Pricing Updates
-
-================================
-
-All SQL queries extracted to separate file for maintainability.
-
-"""
-
-
-
-def get\_updates\_sql():
-
-&nbsp;   """Main pricing updates - paste your UPDATES\_SQL here"""
-
-&nbsp;   return """
-
-&nbsp;   /\* Your full UPDATES\_SQL \*/
-
-&nbsp;   """
-
-
-
-def get\_no\_match\_sql():
-
-&nbsp;   """No match exceptions - paste your NO\_MATCH\_999\_MISC\_SQL here"""
-
-&nbsp;   return """
-
-&nbsp;   /\* Your full NO\_MATCH\_999\_MISC\_SQL \*/
-
-&nbsp;   """
-
-
-
-def get\_no\_change\_sql():
-
-&nbsp;   """No change exceptions - paste your NO\_CHANGE\_SQL here"""
-
-&nbsp;   return """
-
-&nbsp;   /\* Your full NO\_CHANGE\_SQL \*/
-
-&nbsp;   """
-
-
-
-def get\_special\_pricing\_sql():
-
-&nbsp;   """Special pricing exceptions - paste your SPECIAL\_PRICING\_APPLIES\_SQL here"""
-
-&nbsp;   return """
-
-&nbsp;   /\* Your full SPECIAL\_PRICING\_APPLIES\_SQL \*/
-
-&nbsp;   """
-
-
-
-def get\_failsafe\_sql():
-
-&nbsp;   """Failsafe query - paste your FAILSAFE\_SQL here"""
-
-&nbsp;   return """
-
-&nbsp;   /\* Your full FAILSAFE\_SQL \*/
-
-&nbsp;   """
-
-🐛 Debugging Tips
-
-Enable Verbose Logging
-
-Add print statements in key methods:
-
-pythondef generate\_updates(self):
-
-&nbsp;   print(f"🔍 Running updates query...")
-
-&nbsp;   df = self.db.query\_to\_df(get\_updates\_sql())
-
-&nbsp;   print(f"   Found {len(df) if df is not None else 0} rows")
-
-Test Individual Components
-
-pythonif \_\_name\_\_ == "\_\_main\_\_":
-
-&nbsp;   processor = PricingProcessor()
-
-&nbsp;   processor.initialize()
-
-&nbsp;   processor.load\_mapping\_files()
-
-&nbsp;   processor.generate\_updates()  # Test just this
-
-&nbsp;   processor.db.close()
-
-Check Database State
-
-python# Add helper method
-
-def inspect\_tables(self):
-
-&nbsp;   """Print all table names and row counts"""
-
-&nbsp;   tables = self.db.conn.execute(
-
-&nbsp;       "SELECT name FROM sqlite\_master WHERE type='table'"
-
-&nbsp;   ).fetchall()
-
-&nbsp;   
-
-&nbsp;   for (table,) in tables:
-
-&nbsp;       count = self.db.conn.execute(
-
-&nbsp;           f"SELECT COUNT(\*) FROM {table}"
-
-&nbsp;       ).fetchone()\[0]
-
-&nbsp;       print(f"  {table}: {count} rows")
-
-✅ Benefits of This Structure
-
-
-
-Maintainability: Each class has a single, clear purpose
-
-Testability: Methods can be tested independently
-
-Extensibility: Easy to add new reports/validations
-
-Readability: Clear workflow from top to bottom
-
-Error Handling: Centralized try/catch in main process
-
-Logging: Comprehensive tracking of all exports
-
-
-
-🚀 Next Steps
-
-
-
-Copy your original SQL queries into sql\_queries.py
-
-Update the Config section with your actual paths
-
-Add your product adds SQL logic
-
-Add your validation queries
-
-Test with a small dataset first
-
-Add post-processing scripts as needed
-
-
-
-Need help with any specific customization? Let me know!
-
+**Version**: 1.0  
+**Last Updated**: January 2026  
+**Maintained By**: Julian Sivers | Purchasing Dept.
