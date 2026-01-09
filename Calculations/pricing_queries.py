@@ -493,7 +493,8 @@ PREEXISTING_PRICE_RISK_ALERT AS (select prod, vendprod, prodline, arpvendno, avg
 		(CAST(qtyonhand AS REAL) > 0
 		AND CAST(baseprice AS REAL) <= avgcost * 1.25)),
 NO_MATCH_ALERT AS (SELECT prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, original_cost, New_Repl, baseprice, listprice, source_file, 'NO_MATCH_ALERT' AS alert from initial_pricing ip where classification = 'NO_MATCH'),
-NO_CHANGE_ALERT AS (SELECT prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, original_cost, New_Repl, baseprice, listprice, source_file, 'NO_CHANGE_ALERT' AS alert from initial_pricing ip where File_Vendor = '999' and classification not in ('UPDATE', 'SPECIAL_PRICING', 'NO_MATCH'))
+NO_CHANGE_ALERT AS (SELECT prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, original_cost, New_Repl, baseprice, listprice, source_file, 'NO_CHANGE_ALERT' AS alert from initial_pricing ip where File_Vendor = '999' and classification not in ('UPDATE', 'SPECIAL_PRICING', 'NO_MATCH')),
+PRODUCT_LINE_ALERT AS (SELECT prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, original_cost, New_Repl, baseprice, listprice, source_file, 'PRODUCT_LINE_ALERT' AS alert from initial_pricing ip where File_Vendor = '999' and classification in ('UPDATE', 'SPECIAL_PRICING') AND prodline IN ('WCELP','WCPROM','WPMLP'))
 SELECT * from PRICE_VARIANCE_ALERT
 UNION ALL
 SELECT * FROM DEFERRED_REPRICE_ALERT
