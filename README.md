@@ -16,6 +16,7 @@ A Python-based tool that processes vendor price files, applies mapping rules, an
 - [Mapping Configuration](#-mapping-configuration)
 - [Running the System](#-running-the-system)
 - [Output Files](#-output-files)
+- [Email Notifications - CSD Maintenance](#-email-notifications-maint)
 - [Post-Processing Steps](#-post-processing-steps)
 - [Troubleshooting](#-troubleshooting)
 - [Advanced Topics](#-advanced-topics)
@@ -604,6 +605,144 @@ To:   P:\...\Update Files Out\archive\2601abc123def.csv
 **Best Practice**: Create subfolders by month or vendor for organization
 
 ---
+
+## 📤 Email Notifications- ICSW Updates
+
+### Overview
+
+This script generates a **vendor pricing maintenance audit export** and emails the results to designated recipients.  
+It compares data between the `vendorpricing` and `csdpdata` tables to identify items requiring **mass maintenance updates** related to Wise flags, returnable status, core setup, and product line alignment.
+
+The export is **informational only** and does not make system changes.
+
+---
+
+### Delivery Details
+
+- **Delivery Method**: Email
+- **Email Subject**: `Price File Mass Maint and Cores`
+- **Attachment Type**: Plain text file (`.txt`)
+- **Recipients**: Configured in the script (`RECIPIENTS`)
+
+---
+
+### Export Structure
+
+The attachment contains multiple **clearly labeled sections**, one per validation check.
+
+Each section follows this format:
+
+-- SECTION LABEL
+prod1,prod2,prod3,...
+
+
+If no discrepancies are found, the section will display:
+
+(no results)
+
+
+This confirms the check ran successfully and requires no action.
+
+---
+
+### Validation Sections
+
+#### WP_WISE → Y  
+**[SAAMM WP WISE TEMPLATE]**
+
+- Vendor: **825**
+- Vendor pricing indicates `WP_Wise = 'Y'`
+- CSD item is not currently set to `WP_Wise = 'Y'`
+
+**Action**: Update listed products to **WP Wise = Y**
+
+---
+
+#### WP_WISE → N  
+**[SAAMM WP WISE TEMPLATE]**
+
+- Vendor: **825**
+- Vendor pricing indicates `WP_Wise = 'N'`
+- CSD item is not currently set to `WP_Wise = 'N'`
+
+**Action**: Update listed products to **WP Wise = N**
+
+---
+
+#### TR_RETURNABLE → Y  
+**[SAAMM TR RETURNABLE TEMPLATE]**
+
+- Vendor: **775**
+- Vendor pricing returnable flag differs from CSD
+- Vendor pricing indicates item is returnable
+
+**Action**: Set **TR Returnable = Y**
+
+---
+
+#### TR_RETURNABLE → N  
+**[SAAMM TR RETURNABLE TEMPLATE]**
+
+- Vendor: **775**
+- Vendor pricing returnable flag differs from CSD
+- Vendor pricing indicates item is not returnable
+
+**Action**: Set **TR Returnable = N**
+
+---
+
+#### Product Missing Core
+
+- Item is marked **non-core** in CSD
+- A valid, non-zero core value exists
+
+**Meaning**: Core value exists but core setup is missing or incorrect  
+**Action**: Review and correct core flag / core configuration
+
+---
+
+#### PRODLINE → GENET  
+**[PRODLINE FIX TEMPLATE]**
+
+- Vendor: **360**
+- Vendor pricing indicates `GE_Net = 'N'`
+- Item is currently assigned to product line **GEEP**
+
+**Action**: Move item to **GENET** product line
+
+---
+
+#### PRODLINE → GEEP  
+**[PRODLINE FIX TEMPLATE]**
+
+- Vendor: **360**
+- Vendor pricing indicates `GE_Net ≠ 'N'`
+- Item is currently assigned to product line **GENET**
+
+**Action**: Move item to **GEEP** product line
+
+---
+
+### Usage Notes
+
+- Product numbers are comma-separated for **easy copy/paste** into SAAMM mass maintenance templates
+- Sections showing `(no results)` require **no action**
+- Any query execution errors are surfaced inline in the export
+- The report reflects the **database state at runtime**
+
+---
+
+### Automation Behavior
+
+- Connects to the internal pricing SQLite database
+- Executes predefined discrepancy checks
+- Writes a consolidated results file
+- Emails the file automatically
+- Safe to run repeatedly (no side effects)
+
+
+
+
 
 ## 🔧 Troubleshooting
 
