@@ -121,48 +121,24 @@ INITIAL_PRICING_SQL = """
         LEFT JOIN prodline_excl pe ON pe.prodline_to_excl_999 = w.prodline
     ),
     -- Calculate final list price with all rules
-    listprice_calc AS (
-        SELECT
-            *,
-            -- Calculate raw listprice
-            CASE
-                WHEN Alt_list_mult IS NOT NULL
-                    THEN ROUND(Alt_list_mult * new_cost, 2)
-                WHEN prodline LIKE '%CORE'
-                    THEN std_listprice
-                WHEN prodline = 'WPVP'
-                    THEN COALESCE(NULLIF(new_vend_list_per_unit, 0), std_listprice)
-                WHEN vendlisthandling IS NULL
-                    THEN std_listprice
-                WHEN vendlisthandling = 'list_or_base1.1'
-                    THEN
-                        CASE
-                            WHEN new_vend_list_per_unit IS NULL OR new_vend_list_per_unit = ''
-                                THEN std_listprice
-                            WHEN new_vend_list_per_unit < COALESCE(
-                                CASE WHEN Alt_base_mult IS NOT NULL 
-                                    THEN ROUND(new_cost * Alt_base_mult, 2)
-                                    ELSE std_baseprice
-                                END, 0)
-                                THEN ROUND(
-                                    COALESCE(
-                                        CASE WHEN Alt_base_mult IS NOT NULL 
-                                            THEN ROUND(new_cost * Alt_base_mult, 2)
-                                            ELSE std_baseprice
-                                        END, 0) * 1.1, 2)
-                            ELSE new_vend_list_per_unit
-                        END
-                WHEN vendlisthandling = 'take_min'
-                    THEN
-                        CASE
-                            WHEN new_vend_list_per_unit < std_listprice
-                                THEN new_vend_list_per_unit
-                            ELSE std_listprice
-                        END
-                ELSE std_listprice
-            END AS raw_listprice
-        FROM pricing_prep
-    ),
+   listprice_calc AS 
+   ( SELECT *, 
+        -- Calculate raw listprice 
+        CASE 
+            WHEN Alt_list_mult IS NOT NULL THEN ROUND(Alt_list_mult * new_cost, 2) 
+            WHEN prodline LIKE '%CORE' THEN std_listprice WHEN prodline = 'WPVP' THEN COALESCE(NULLIF(new_vend_list_per_unit, 0), std_listprice) 
+            WHEN vendlisthandling IS NULL THEN std_listprice WHEN vendlisthandling = 'list_or_base1.1' THEN 
+                CASE 
+                    WHEN new_vend_list_per_unit IS NULL OR new_vend_list_per_unit = '' THEN std_listprice 
+                    WHEN new_vend_list_per_unit < COALESCE( CASE WHEN Alt_base_mult IS NOT NULL THEN ROUND(new_cost * Alt_base_mult, 2) ELSE std_baseprice END, 0) 
+                        THEN ROUND( COALESCE( CASE WHEN Alt_base_mult IS NOT NULL THEN ROUND(new_cost * Alt_base_mult, 2) ELSE std_baseprice END, 0) * 1.1, 2) 
+                        ELSE new_vend_list_per_unit 
+                        END 
+            WHEN vendlisthandling = 'take_min' THEN 
+                CASE WHEN new_vend_list_per_unit < std_listprice THEN new_vend_list_per_unit 
+                ELSE std_listprice END ELSE std_listprice 
+                END 
+        AS raw_listprice FROM pricing_prep ),
     -- Apply minimum list price
     listprice_min AS (
         SELECT *,
@@ -175,24 +151,46 @@ INITIAL_PRICING_SQL = """
     ),
     -- Apply final list price floor (base * 1.1)
     listprice_final AS (
-        SELECT *,
-            CASE
-                WHEN min_applied_listprice <
-                    ROUND(
-                        COALESCE(
-                            CASE WHEN Alt_base_mult IS NOT NULL 
-                                THEN ROUND(new_cost * Alt_base_mult, 2)
-                                ELSE std_baseprice
-                            END, 0) * 1.1, 2)
-                    THEN ROUND(
-                        COALESCE(
-                            CASE WHEN Alt_base_mult IS NOT NULL 
-                                THEN ROUND(new_cost * Alt_base_mult, 2)
-                                ELSE std_baseprice
-                            END, 0) * 1.1, 2)
-                ELSE min_applied_listprice
-            END AS final_listprice
-        FROM listprice_min
+    SELECT *,
+        CASE
+            -- take_min: only enforce base*1.1 when needed
+            WHEN vendlisthandling = 'take_min'
+                 AND min_applied_listprice <
+                     ROUND(
+                         COALESCE(
+                             CASE WHEN Alt_base_mult IS NOT NULL 
+                                 THEN ROUND(new_cost * Alt_base_mult, 2)
+                                 ELSE std_baseprice
+                             END, 0) * 1.1, 2)
+            THEN ROUND(
+                COALESCE(
+                    CASE WHEN Alt_base_mult IS NOT NULL 
+                        THEN ROUND(new_cost * Alt_base_mult, 2)
+                        ELSE std_baseprice
+                    END, 0) * 1.1, 2)
+                        -- all other vendlisthandling values
+            WHEN vendlisthandling <> 'take_min'
+                 AND min_applied_listprice <
+                     ROUND(
+                         COALESCE(
+                             CASE WHEN Alt_base_mult IS NOT NULL 
+                                 THEN ROUND(new_cost * Alt_base_mult, 2)
+                                 ELSE std_baseprice
+                             END, 0
+                         ) * 1.1, 2
+                     )
+            THEN ROUND(
+                COALESCE(
+                    CASE WHEN Alt_base_mult IS NOT NULL 
+                        THEN ROUND(new_cost * Alt_base_mult, 2)
+                        ELSE std_baseprice
+                    END, 0
+                ) * 1.1, 2
+            )
+
+            ELSE min_applied_listprice
+        END AS final_listprice
+    FROM listprice_min
     ),
     -- Classify records
     classified AS (

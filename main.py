@@ -47,10 +47,10 @@ def main():
     normalization_main()
     create_vendorpricing_indexes()
 
-    # #nla processing - q and d in place now, fix later- csdpdata already has a sup_status column - condsider integration of WCNLAS
+    #nla processing - q and d in place now, fix later- csdpdata already has a sup_status column - condsider integration of WCNLAS
     process_nlas()
 
-    # #move files? - add later
+    #move files? - add later
 
     #catalog adds
     catalog_adds()
