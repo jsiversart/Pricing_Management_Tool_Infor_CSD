@@ -202,7 +202,7 @@ INITIAL_PRICING_SQL = """
                 WHEN p.New_Repl IS NULL THEN 'NO_MATCH'
                 WHEN p.arpvendno IS NULL THEN 'NO_MATCH'
                 WHEN upper(COALESCE(p.part_rule_exclude, '')) = 'Y' THEN 'PART_RULE_EXCLUDE'
-                WHEN ABS(p.new_cost - p.original_cost) <= 0.02 THEN 'NO_CHANGE'
+                WHEN ABS(p.new_cost - p.original_cost) <= {tolerance} THEN 'NO_CHANGE'
                 WHEN is_excluded = 1 AND p.File_Vendor = '999' THEN 'EXCL_PRODLINE_999'
                 WHEN p.Prod_lines IS NOT NULL 
                     AND p.Prod_lines <> '' 
@@ -219,7 +219,7 @@ INITIAL_PRICING_SQL = """
                 WHEN p.New_Repl IS NULL THEN 'No match'
                 WHEN p.arpvendno IS NULL THEN 'No match'
                 WHEN upper(p.part_rule_exclude) = 'Y' THEN 'Excluded by part_rules'
-                WHEN ABS(p.new_cost - p.original_cost) <= 0.02 THEN 'No price change (within 2¢)'
+                WHEN ABS(p.new_cost - p.original_cost) <= {tolerance} THEN 'No price change (within tolerance)' 
                 WHEN is_excluded = 1 AND p.File_Vendor = '999' THEN 'Excluded by Prod_lines- misc specific'
                 WHEN p.Prod_lines IS NOT NULL 
                     AND p.Prod_lines <> '' 

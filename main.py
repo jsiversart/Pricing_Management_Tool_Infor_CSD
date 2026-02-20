@@ -27,6 +27,11 @@ def main():
     # When True: if CSDPDATA was NOT refreshed this run,
     # suppress PREEXISTING_PRICE_RISK_ALERT rows
     FILTER_PREEXISTING_IF_NO_CSDP_REFRESH = True
+    
+    # Price change tolerance
+    # 0.01 = ignore 1 cent changes
+    # 0.00 = update EVERYTHING
+    PRICE_CHANGE_TOLERANCE = 0.00
 
     #check if virtual environment is active
     if ".venv" not in sys.executable:
@@ -67,7 +72,8 @@ def main():
     #pricing calculations & alerts  
     run_pricing_calculation(
         csdp_refreshed=refreshed,
-        filter_preexisting_if_no_refresh=FILTER_PREEXISTING_IF_NO_CSDP_REFRESH
+        filter_preexisting_if_no_refresh=FILTER_PREEXISTING_IF_NO_CSDP_REFRESH,
+        price_change_tolerance=PRICE_CHANGE_TOLERANCE
     )
 
     

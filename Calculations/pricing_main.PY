@@ -1,6 +1,7 @@
 #pricing_main.py
 
-def run_pricing_calculation(csdp_refreshed=True, filter_preexisting_if_no_refresh=False):
+def run_pricing_calculation(csdp_refreshed=True, filter_preexisting_if_no_refresh=False,
+    price_change_tolerance=0.0):
 
     import os
     import sqlite3
@@ -32,7 +33,10 @@ def run_pricing_calculation(csdp_refreshed=True, filter_preexisting_if_no_refres
     load_prodline_excl(conn, PricingCalculation.MAPPING_FILE, "PRODUCT LINE EXCEPTIONS")
     reindex_all(conn)
 
-    run_query_to_table(conn, INITIAL_PRICING_SQL, "initial_pricing", index_cols=[["prod", "arpvendno"]])
+    INITIAL_PRICING_SQL_W_TOLERANCE = INITIAL_PRICING_SQL.format(
+    tolerance=price_change_tolerance)
+
+    run_query_to_table(conn, INITIAL_PRICING_SQL_W_TOLERANCE, "initial_pricing", index_cols=[["prod", "arpvendno"]])
 
     final_df = run_query_to_df(conn, FINAL_PRICING_SQL)
 
