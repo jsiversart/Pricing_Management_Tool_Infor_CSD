@@ -1,4 +1,6 @@
-def run_pricing_calculation():
+#pricing_main.py
+
+def run_pricing_calculation(csdp_refreshed=True, filter_preexisting_if_no_refresh=False):
 
     import os
     import sqlite3
@@ -202,6 +204,17 @@ def run_pricing_calculation():
 
     # Load exception query
     exception_df = run_query_to_df(conn, EXCEPTION_REPORTING_SQL)
+
+     # ── NEW: suppress stale PREEXISTING alerts when CSDPDATA wasn't refreshed ──
+    if filter_preexisting_if_no_refresh and not csdp_refreshed:
+        preexisting_mask = exception_df['alert'] == 'PREEXISTING_PRICE_RISK_ALERT'
+        suppressed_count = preexisting_mask.sum()
+        exception_df = exception_df[~preexisting_mask]
+        print(
+            f"⚠️  CSDPDATA not refreshed this run — "
+            f"{suppressed_count} PREEXISTING_PRICE_RISK_ALERT row(s) suppressed from exceptions export."
+        )
+    # ─────────────────────────────────────────────────────────────────────────────
 
 
     # # Anti-join on 'prod' only

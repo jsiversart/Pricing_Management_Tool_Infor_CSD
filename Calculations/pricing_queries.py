@@ -1,3 +1,5 @@
+#pricing_queries.py
+
 INITIAL_PRICING_SQL = """
        WITH filtered_vendor AS (
         SELECT 

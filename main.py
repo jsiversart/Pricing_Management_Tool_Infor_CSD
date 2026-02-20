@@ -1,3 +1,4 @@
+#main.py
 #==NOTES==
 #add: moving files after loading
 #rewrite: NLA processing- this module is Q&D, fix to use CSDPDATA and price file mapping
@@ -19,6 +20,14 @@ if ".venv" not in sys.executable:
 
 
 def main():
+
+    # ==================================================
+    # TOGGLES
+    # ==================================================
+    # When True: if CSDPDATA was NOT refreshed this run,
+    # suppress PREEXISTING_PRICE_RISK_ALERT rows
+    FILTER_PREEXISTING_IF_NO_CSDP_REFRESH = True
+
     #check if virtual environment is active
     if ".venv" not in sys.executable:
         raise RuntimeError("Virtual environment not active")
@@ -48,7 +57,7 @@ def main():
     create_vendorpricing_indexes()
 
     #nla processing - q and d in place now, fix later- csdpdata already has a sup_status column - condsider integration of WCNLAS
-    process_nlas()
+    # process_nlas() DOES NOT WORK!!
 
     #move files? - add later
 
@@ -56,7 +65,10 @@ def main():
     catalog_adds()
 
     #pricing calculations & alerts  
-    run_pricing_calculation()
+    run_pricing_calculation(
+        csdp_refreshed=refreshed,
+        filter_preexisting_if_no_refresh=FILTER_PREEXISTING_IF_NO_CSDP_REFRESH
+    )
 
     
 
