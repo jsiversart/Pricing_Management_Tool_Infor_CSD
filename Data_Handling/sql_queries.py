@@ -73,6 +73,29 @@ CSDPDATA_SQL = """
                     GROUP BY
                         prod
                 ),
+                ReturnableMetrics AS (
+                    SELECT 
+                    w.prod,
+                    MAX(CASE WHEN w.whse = '25' THEN qtyonorder ELSE 0 END) AS "25_QOO",
+                    MAX(CASE
+                        WHEN w.whse = '25' AND w.prodline LIKE '%LK' AND w.qtyonhand <= 0 THEN 0
+                        WHEN w.whse = '25' AND qtybo > 0 THEN qtybo + (usagerate * 6) - qtyonorder
+                        WHEN w.whse = '25' AND ((usagerate * 6) - qtyonorder) < 1 THEN 0
+                        WHEN w.whse = '25' THEN ((usagerate * 6) - qtyonorder)
+                        ELSE 0
+                    END) AS "returnable_qty_25",
+                    MAX(CASE 
+                        WHEN w.whse = '50' AND w.prodline LIKE '%LK' AND w.qtyonhand <= 0 THEN 0
+                        WHEN w.whse = '50' AND qtybo > 0 THEN qtybo + (usagerate * 6) - qtyonorder
+                        WHEN w.whse = '50' AND ((usagerate * 6) - qtyonorder + qtybo) < 1 THEN 0
+                        WHEN w.whse = '50' THEN ((usagerate * 6) - qtyonorder + qtybo)
+                        ELSE 0
+                    END) AS "returnable_qty_50"
+                FROM default.icsw w
+                WHERE w.cono = 1
+                GROUP BY 
+                    w.prod
+            ),
                 Amz AS (SELECT
                     w.prod,
                     MAX(x.prod) AS Amazon_ID,
@@ -108,6 +131,8 @@ CSDPDATA_SQL = """
                     w.prod)
                 SELECT
                     RankedRows.*,
+                    r.returnable_qty_25,
+                    r.returnable_qty_50,
                     CoWide.cowide_avgcost, 
                     CoWide.cowide_qtyonhand,
                     CoWide.cowide_qtyonord,
@@ -123,6 +148,8 @@ CSDPDATA_SQL = """
                     CoWide ON RankedRows.prod = CoWide.prod
                 LEFT JOIN
                     Amz on RankedRows.prod = Amz.prod
+                LEFT JOIN
+                    ReturnableMetrics r on RankedRows.prod = r.prod
                 WHERE
                     RowNum = 1
                 ORDER BY
