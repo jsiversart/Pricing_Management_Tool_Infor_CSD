@@ -1,5 +1,38 @@
 #pricing_queries.py
 
+#toggles for exception reporting
+include_vendor_exception = True
+vendor_exception_id = 298
+vendor_exception_multiplier = 1.05
+
+vendor_exception_cte = f"""
+VENDOR_EXCEPTION_ALERT AS (
+    SELECT 
+        prod,
+        vendprod,
+        prodline,
+        arpvendno,
+        avgcost,
+        qtyonhand,
+        unitbuy,
+        original_cost,
+        New_Repl,
+        baseprice,
+        listprice,
+        source_file,
+        'VENDOR_{vendor_exception_id}_ALERT' AS alert
+    FROM PRIMARYQUERY
+    WHERE CAST(arpvendno AS INT) = {vendor_exception_id}
+      AND CAST(New_Repl AS REAL) > CAST(original_cost AS REAL) * {vendor_exception_multiplier}
+)
+""" if include_vendor_exception else ""
+
+vendor_exception_union = """
+UNION ALL
+SELECT * FROM VENDOR_EXCEPTION_ALERT
+""" if include_vendor_exception else ""
+
+
 INITIAL_PRICING_SQL = """
        WITH filtered_vendor AS (
         SELECT 
@@ -466,7 +499,7 @@ LEFT JOIN pricing_map p
 ;
 """
 
-EXCEPTION_REPORTING_SQL = """WITH 
+EXCEPTION_REPORTING_SQL = f"""WITH 
 PRIMARYQUERY AS (select prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, original_cost, New_Repl, source_file, baseprice, listprice, classification from initial_pricing ip where classification in ('UPDATE','SPECIAL_PRICING')),
 PRICE_VARIANCE_ALERT AS (select prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, original_cost, New_Repl, baseprice, listprice, source_file, 'PRICE_VARIANCE_ALERT' AS alert from PRIMARYQUERY where 
 	((unitbuy IS NOT NULL
@@ -495,6 +528,8 @@ PREEXISTING_PRICE_RISK_ALERT AS (select prod, vendprod, prodline, arpvendno, avg
 NO_MATCH_ALERT AS (SELECT prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, original_cost, New_Repl, baseprice, listprice, source_file, 'NO_MATCH_ALERT' AS alert from initial_pricing ip where classification = 'NO_MATCH'),
 NO_CHANGE_ALERT AS (SELECT prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, original_cost, New_Repl, baseprice, listprice, source_file, 'NO_CHANGE_ALERT' AS alert from initial_pricing ip where File_Vendor = '999' and classification not in ('UPDATE', 'SPECIAL_PRICING', 'NO_MATCH')),
 PRODUCT_LINE_ALERT AS (SELECT prod, vendprod, prodline, arpvendno, avgcost, qtyonhand, unitbuy, original_cost, New_Repl, baseprice, listprice, source_file, 'PRODUCT_LINE_ALERT' AS alert from initial_pricing ip where File_Vendor = '999' and classification in ('UPDATE', 'SPECIAL_PRICING') AND prodline IN ('WCELP','WCPROM','WPMLP'))
+{"," if include_vendor_exception else ""}
+{vendor_exception_cte}
 SELECT * from PRICE_VARIANCE_ALERT
 UNION ALL
 SELECT * FROM DEFERRED_REPRICE_ALERT
@@ -504,4 +539,5 @@ UNION ALL
 SELECT * FROM NO_MATCH_ALERT
 UNION ALL
 SELECT * FROM NO_CHANGE_ALERT
+{vendor_exception_union}
 Order by source_file, prod;"""

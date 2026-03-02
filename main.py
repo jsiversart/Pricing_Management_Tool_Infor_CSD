@@ -31,7 +31,7 @@ def main():
     # Price change tolerance
     # 0.01 = ignore 1 cent changes
     # 0.00 = update EVERYTHING
-    PRICE_CHANGE_TOLERANCE = 0.00
+    PRICE_CHANGE_TOLERANCE = 0.01
 
     #check if virtual environment is active
     if ".venv" not in sys.executable:
@@ -53,7 +53,7 @@ def main():
     else:
         print("csdpdata already up to date")
     
-    #load pricing rules
+    ## load pricing rules
     print("Loading pricing rules...")
     load_pricing_map()
 
