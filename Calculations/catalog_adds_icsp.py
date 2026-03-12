@@ -216,7 +216,7 @@ def icsp_adds():
                 ]
 
             records.append(build_core_record(impliedcoreprod, 'L', 'i'))
-            records.append(build_core_record(dirtycoreprod, 'A', 'd'))
+            records.append(build_core_record(dirtycoreprod, 'A', 'C'))
 
 
     # === CREATE DATAFRAME AND EXPORT ===
