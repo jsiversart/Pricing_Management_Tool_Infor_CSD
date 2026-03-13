@@ -1,6 +1,5 @@
 import sqlite3
 import pandas as pd
-from pathlib import Path
 from Notifications.notifier import send_email
 from config import PATHS
 from tempfile import NamedTemporaryFile

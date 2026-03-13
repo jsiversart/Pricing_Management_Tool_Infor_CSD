@@ -5,10 +5,7 @@ Main orchestrator for reading, mapping, and loading vendor pricing files.
 """
 
 import pandas as pd
-import os
 from datetime import datetime
-import sqlite3
-
 from Normalization.file_reader import FileReaderFactory
 from Normalization.mapping_loader import MappingRuleLoader
 from Normalization.column_extractor import ColumnExtractor

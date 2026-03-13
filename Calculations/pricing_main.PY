@@ -201,7 +201,7 @@ def run_pricing_calculation(csdp_refreshed=True, filter_preexisting_if_no_refres
     print(f"✅ Main export written to {export_path}")
 
 
-    # REWRRITE TO PUSH EXCEPTION REPORTS HERE!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
     # ==================================================
     # Exceptions export (with failsafe added)
     # ==================================================
@@ -218,18 +218,7 @@ def run_pricing_calculation(csdp_refreshed=True, filter_preexisting_if_no_refres
             f"⚠️  CSDPDATA not refreshed this run — "
             f"{suppressed_count} PREEXISTING_PRICE_RISK_ALERT row(s) suppressed from exceptions export."
         )
-    # ─────────────────────────────────────────────────────────────────────────────
 
-
-    # # Anti-join on 'prod' only
-    # if not final_df.empty and not combined_df.empty:
-    #     combined_df = combined_df.merge(
-    #         final_df[['prod']].drop_duplicates(),
-    #         on='prod',
-    #         how='left',
-    #         indicator=True
-    #     )
-    #     combined_df = combined_df[combined_df['_merge'] == 'left_only'].drop(columns=['_merge'])
 
 
     exceptions_filename = f"Pricing_Exceptions_{date_str}{rand_str}.xlsx"
@@ -237,11 +226,6 @@ def run_pricing_calculation(csdp_refreshed=True, filter_preexisting_if_no_refres
     exception_df.to_excel(exceptions_path, index=False, sheet_name="Pricing Exceptions")
     print(f"✅ Combined exceptions export written: {exceptions_path}")
 
-
-
-    # # Remove duplicate prod values
-    # remove_duplicate_prods_in_excel(exceptions_path, prod_col_name='prod')
-    ##!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 
     print("🎯 Done.")
     conn.close()

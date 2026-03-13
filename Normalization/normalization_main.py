@@ -7,21 +7,9 @@ Usage:
     python main.py
 """
 
-# ### TESTING ONLY - REMOVE BEFORE DEPLOYMENT
 
-# if __name__ == "__main__" and __package__ is None:
-#     import sys
-#     from pathlib import Path
-
-#     PROJECT_ROOT = Path(__file__).resolve().parents[1]
-#     sys.path.insert(0, str(PROJECT_ROOT))
-
-
-# ### TESTING BLOCK END
 
 def normalization_main():
-    from pathlib import Path
-    import sys
     from config import config
     from Normalization.mapping_interpreter import PricingFileProcessor
     from Notifications.send_emails import run_queries_and_email

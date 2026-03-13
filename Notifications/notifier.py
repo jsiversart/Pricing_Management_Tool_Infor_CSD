@@ -5,7 +5,6 @@ Lightweight Gmail-based notification utility for Python automation.
 Uses Gmail App Passwords for secure SMTP login.
 """
 
-import os
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
